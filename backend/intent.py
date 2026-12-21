@@ -20,6 +20,12 @@ class Preferences(Inputs):
     restaurant: str | None = None
 
 
+class GroqPreferences(Preferences):
+    # Reasoning models occasionally emit null for empty array fields.
+    terms: list[str] | None = Field(default=None, max_length=8)
+    exclude: list[Allergen] | None = None
+
+
 WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
          "seven": 7, "eight": 8, "nine": 9, "ten": 10, "ek": 1, "do": 2}
 ALLERGIES = {"peanut": r"peanuts?|groundnuts?", "tree_nut": r"tree[ _-]?nuts?|cashews?|almonds?",
@@ -93,7 +99,7 @@ async def extract(text):
             "never negated foods. No defaults or actions. Budget is total INR.")},
         {"role": "user", "content": text}],
         "tools": [{"type": "function", "function": {
-            "name": "food_request", "parameters": Preferences.model_json_schema()}}],
+            "name": "food_request", "parameters": GroqPreferences.model_json_schema()}}],
         "tool_choice": "required", "temperature": 0, "max_completion_tokens": 1024}
     try:
         async with httpx.AsyncClient(timeout=8) as client:
@@ -104,13 +110,13 @@ async def extract(text):
         fn = body["choices"][0]["message"]["tool_calls"][0]["function"]
         if fn["name"] != "food_request":
             raise ValueError("Unexpected function")
-        hints = Preferences.model_validate_json(fn["arguments"])
-        p.exclude = sorted(set(p.exclude + hints.exclude))
+        hints = GroqPreferences.model_validate_json(fn["arguments"])
+        p.exclude = sorted(set(p.exclude + (hints.exclude or [])))
         for field in ("budget", "eta"):
             values = [v for v in (getattr(p, field), getattr(hints, field)) if v is not None]
             if values:
                 setattr(p, field, min(values))
-        p.terms = p.terms or [t.lower() for t in hints.terms if t.lower() in FOODS]
+        p.terms = p.terms or [t.lower() for t in (hints.terms or []) if t.lower() in FOODS]
         if p.quantity is None:
             p.quantity = hints.quantity
         p.diet = p.diet or hints.diet

@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-A conversational food ordering project for India AI Open. The Next.js app connects to FastAPI for signup, demo sessions, profile filtering, cart edits and tracking. LangGraph calls the same authenticated MCP tools available to external assistants. Public deployment and live Groq validation are pending.
+A conversational food ordering project for India AI Open. The Next.js app connects to FastAPI for signup, demo sessions, profile filtering, cart edits and tracking. LangGraph calls the same authenticated MCP tools available to external assistants. Live Groq schema extraction is verified locally; public Render deployment and public MCP verification remain pending.
 
 ## Run the catalogue
 
@@ -71,7 +71,7 @@ The frontend proxies /api, /mcp and /health through Next.js. Set API_ORIGIN befo
 
 After reseeding and starting the API, use a fresh bearer from /api/eval/token. POST /api/chat with `{"message":"something spicy under 300"}`. Read the preview before sending a separate yes. Try “make it two”, “swap it for something less spicy”, “review cart”, “no”, “clear cart”, “track”, “my usual” or “cancel my order”. Each account has one shared cart and conversation. Use /api/chat/stream for server-sent tool_start, tool_end, delta, result and error events. Tool events arrive during execution. Text chunks come from the validated response after the graph finishes.
 
-Without a key, a deterministic English parser handles common requests. To enable Groq, set GROQ_API_KEY in the backend process environment and restart. The default GROQ_MODEL is openai/gpt-oss-20b. This sends the food request text to Groq for structured extraction. Avoid personal information in messages. The integration is mock-tested. A live Groq run remains pending. Responses report rules, groq or fallback in usage when extraction runs.
+Without a key, a deterministic English parser handles common requests. To enable Groq, set GROQ_API_KEY in the backend process environment and restart. The default GROQ_MODEL is openai/gpt-oss-20b. This sends the food request text to Groq for structured extraction. Avoid personal information in messages. Live verification against `openai/gpt-oss-20b` validated all 35 extraction-eligible eval cases (`GroqPreferences` allows nullable `terms` and `exclude` arrays), scoring 35/40 with 0 violations and an estimated $0.0039 total token spend (11,689 input / 5,331 output tokens); free-tier HTTP 429 rate limits fall back cleanly to the deterministic rules parser. Responses report rules, groq or fallback in usage when extraction runs.
 
 ## Evaluation
 
@@ -107,3 +107,5 @@ CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,00
 21 Dec 2026 — ChatGPT assisted with add-only guest links, Roman Hindi normalization, browser speech, city weather, time-aware picks and tests. Voice API callbacks and weather responses are simulated in automated checks. The browser test uses separate guest and host sessions.
 
 21 Dec 2026 — ChatGPT assisted with the cross-city regression tests, MCP safety checks and order-history evaluation. We found that a delivery time could become a budget and that a question could trigger approval. Both have regression coverage.
+
+21 Dec 2026 — Verified live Groq (`openai/gpt-oss-20b`) extraction and added `GroqPreferences` after catching a live `HTTP 400 tool_use_failed` when the model emitted `null` for `exclude`. Re-tested all 35 extraction-eligible eval cases (0 schema errors, 35/40 overall, 0 violations) and added `GROQ_API_KEY` (`sync: false`) plus the free-tier 30-day PostgreSQL note to `render.yaml`. Verified the multi-stage Docker image against PostgreSQL 16 locally (`~133 MiB` RAM, cart persisted across restart, 17/17 HTTP MCP tests passing).

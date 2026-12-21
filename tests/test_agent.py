@@ -126,3 +126,21 @@ def test_groq_timeout_does_not_place_order(api, monkeypatch):
     monkeypatch.setattr(httpx.AsyncClient, "post", timeout)
     result = say(api, h, "masala dosa")
     assert result["usage"]["mode"] == "fallback" and result["kind"] == "preview"
+
+
+def test_groq_null_arrays_accepted(api, monkeypatch):
+    h = user(api)
+    monkeypatch.setenv("GROQ_API_KEY", "test-only")
+    original = httpx.AsyncClient.post
+
+    async def fake(self, url, **kwargs):
+        if "api.groq.com" not in str(url):
+            return await original(self, url, **kwargs)
+        fn = {"name": "food_request", "arguments": json.dumps({"terms": None, "exclude": None, "spicy": True})}
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "choices": [{"message": {"tool_calls": [{"function": fn}]}}],
+            "usage": {"prompt_tokens": 180, "completion_tokens": 30}})
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake)
+    result = say(api, h, "masala dosa")
+    assert result["usage"]["mode"] == "groq"
+    assert result["kind"] == "preview"
