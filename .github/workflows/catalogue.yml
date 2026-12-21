@@ -54,3 +54,12 @@ jobs:
             grep -qw "$tool" /tmp/tools.json
           done
           echo "MCP Inspector discovered all eight required tools"
+
+          node frontend/browser-check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-checks
+          path: /tmp/twiggy-shots
+          retention-days: 5
+          if-no-files-found: ignore

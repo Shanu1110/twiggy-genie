@@ -1,4 +1,14 @@
-from fastapi import APIRouter, Depends, Query
+import asyncio
+import json
+
+from fastapi.responses import StreamingResponse
+from sqlalchemy import select
+from starlette.concurrency import run_in_threadpool
+
+from . import auth
+from .database import orders
+
+from fastapi import Request, APIRouter, Depends, Query
 from pydantic import Field
 
 from . import checkout, commerce
@@ -76,3 +86,41 @@ def track(order_id: str, ctx=Depends(account, scope="function")):
 @router.post("/orders/{order_id}/cancel")
 def cancel(order_id: str, ctx=Depends(account, scope="function")):
     return checkout.track(*ctx[:2], order_id, cancel=True)
+
+
+@router.get("/orders")
+def history(ctx=Depends(account, scope="function")):
+    conn, user, _ = ctx
+    rows = conn.execute(select(orders).where(orders.c.user_id == user.id)
+                        .order_by(orders.c.placed_at.desc(), orders.c.id.desc()).limit(30))
+    return [checkout.track(conn, user, row.id) for row in rows.all()]
+
+
+@router.get("/orders/{order_id}/events")
+async def events(order_id: str, request: Request, credentials=Depends(auth.bearer)):
+    key = auth.digest(credentials.credentials) if credentials else None
+
+    def read():
+        with auth.transaction(request.app.state.db, key, False) as (conn, user, _):
+            return checkout.track(conn, user, order_id)
+
+    initial = await run_in_threadpool(read)
+
+    async def changes():
+        item, prior = initial, None
+        while True:
+            if item["status"] != prior:
+                prior = item["status"]
+                yield f"data: {json.dumps(item)}\n\n"
+            else:
+                yield ": keepalive\n\n"
+            if prior in ("DELIVERED", "CANCELLED"):
+                break
+            await asyncio.sleep(3)
+            try:
+                item = await run_in_threadpool(read)
+            except HTTPException:
+                break
+
+    return StreamingResponse(changes(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
