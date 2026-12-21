@@ -55,3 +55,41 @@ dishes = Table(
 def counts(conn):
     return {table.name: conn.scalar(select(func.count()).select_from(table))
             for table in (restaurants, dishes)}
+
+
+# A single active cart per account. User row locks serialize edits and checkout.
+users = Table(
+    "users", schema,
+    Column("id", String, primary_key=True),
+    Column("email", String, unique=True),
+    Column("password_hash", String),
+    Column("profile", JSON, nullable=False),
+    Column("cart", JSON, nullable=False, default=dict),
+    Column("version", Integer, nullable=False, default=0),
+)
+
+sessions = Table(
+    "sessions", schema,
+    Column("digest", String, primary_key=True),
+    Column("user_id", ForeignKey("users.id"), nullable=False, index=True),
+    Column("expires", Integer, nullable=False),
+)
+
+previews = Table(
+    "previews", schema,
+    Column("user_id", ForeignKey("users.id"), primary_key=True),
+    Column("digest", String, unique=True, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("snapshot", JSON, nullable=False),
+    Column("expires", Integer, nullable=False),
+    Column("second_step", Boolean, nullable=False),
+)
+
+orders = Table(
+    "orders", schema,
+    Column("id", String, primary_key=True),
+    Column("user_id", ForeignKey("users.id"), index=True, nullable=False),
+    Column("snapshot", JSON, nullable=False),
+    Column("placed_at", Integer, nullable=False),
+    Column("cancelled", Boolean, nullable=False, default=False),
+)

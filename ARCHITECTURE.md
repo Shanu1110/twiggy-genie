@@ -13,4 +13,18 @@ A restaurant has many dishes. The restaurant ID is a foreign key on each dish. T
 
 The seed command checks the archive digest, exact ID sets and per-store counts before upserting. A failed write rolls back the batch. The database retains raw descriptions for fidelity. The restaurant endpoint excludes this free text because supplier descriptions include untrusted instructions.
 
-The read API uses the supplied is_open flag. This is a catalogue view, with no personalised safety or checkout decisions yet. The planned MCP server and agent will share a commerce layer with transactional validation at checkout. The evaluation scenarios must never be used as runtime answers.
+## Authenticated commerce
+
+Passwords use Argon2. The session table stores only a digest of each random bearer token, its owner and expiry. Each anonymous evaluation request creates a separate user. The client cannot select a different account by passing a user ID.
+
+One user row owns a versioned JSON cart of dish IDs and quantities. This simplifies single-restaurant changes and limits locking to one account. PostgreSQL locks the account during mutations. In SQLite a write transaction starts before reading. A failed operation rolls back. This design suits small individual carts. Shared carts would require a separate membership model.
+
+The server validates every item against the current profile, restaurant city, is_open, and total budget. The saved budget is a hard ceiling. A profile change discards the cart. The search endpoint may narrow profile constraints but never relax them. The ETA uses the slowest dish plus rounded-up Haversine travel minutes at 25 km/h. The initial city coordinates approximate the catalogue centroid when no delivery pin is given.
+
+## Order state
+
+One active preview per user binds a five-minute opaque ID to a version and checkout snapshot. Any successful edit invalidates it. Placement validates ownership, expiry and current catalogue data within the same transaction that creates the order and consumes the preview. Above ₹2,000 the first placement attempt rotates the ID without ordering. The conversational client must wait for explicit user consent at each step.
+
+The simulator derives status from elapsed time since the persisted placement timestamp. Every 30 seconds the stage progresses through PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED. This accelerated demo clock is separate from delivery ETA. Cancellation is terminal and available only at the first two stages. No real payment or dispatch occurs.
+
+Before public deployment, add abuse controls to token issuance and login, cleanup for expired test accounts, HTTPS and log redaction.

@@ -2,12 +2,17 @@ from fastapi import FastAPI, HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from . import auth, routes
 from .database import connect, counts, dishes, restaurants
 
 
 def create_app(engine=None):
     db = engine or connect()
     app = FastAPI(title="Twiggy Genie", version="0.1.0")
+
+    app.state.db = db
+    app.include_router(auth.router)
+    app.include_router(routes.router)
 
     @app.get("/health")
     def health():
