@@ -1,0 +1,52 @@
+from fastapi import FastAPI, HTTPException
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+
+from .database import connect, counts, dishes, restaurants
+
+
+def create_app(engine=None):
+    db = engine or connect()
+    app = FastAPI(title="Twiggy Genie", version="0.1.0")
+
+    @app.get("/health")
+    def health():
+        try:
+            with db.connect() as conn:
+                result = counts(conn)
+        except SQLAlchemyError:
+            raise HTTPException(503, "Database unavailable or not seeded") from None
+        if result != {"restaurants": 120, "dishes": 3000}:
+            raise HTTPException(503, "Incomplete catalogue")
+        return {"status": "ok", **result}
+
+    @app.get("/api/restaurants")
+    def listings(city: str | None = None, cuisine: str | None = None,
+                 open_only: bool = True):
+        # Free-form supplier descriptions stay outside the tool and chat context.
+        stmt = select(*(c for c in restaurants.c if c.name != "description"))
+        if city:
+            stmt = stmt.where(restaurants.c.city == city.strip().title())
+        if cuisine:
+            stmt = stmt.where(restaurants.c.cuisine == cuisine.strip().title())
+        if open_only:
+            stmt = stmt.where(restaurants.c.is_open.is_(True))
+        with db.connect() as conn:
+            return [dict(r) for r in conn.execute(stmt.order_by(restaurants.c.id)).mappings()]
+
+    @app.get("/api/restaurants/{restaurant_id}/menu")
+    def menu(restaurant_id: str):
+        with db.connect() as conn:
+            available = conn.scalar(select(restaurants.c.is_open).where(
+                restaurants.c.id == restaurant_id))
+            if available is None:
+                raise HTTPException(404, "Restaurant not found")
+            rows = conn.execute(select(dishes).where(
+                dishes.c.restaurant_id == restaurant_id).order_by(dishes.c.id)).mappings()
+            return {"restaurant_id": restaurant_id, "is_open": available,
+                    "items": [dict(row) for row in rows]}
+
+    return app
+
+
+app = create_app()

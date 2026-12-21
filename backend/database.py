@@ -1,0 +1,57 @@
+import os
+
+from sqlalchemy import (
+    JSON, Boolean, CheckConstraint, Column, Float, ForeignKey, Integer,
+    MetaData, String, Table, create_engine, event, func, select,
+)
+
+
+def connect(url=None):
+    db = create_engine(url or os.getenv("DATABASE_URL", "sqlite:///twiggy.db"),
+                       pool_pre_ping=True)
+    if db.dialect.name == "sqlite":
+        @event.listens_for(db, "connect")
+        def enable_fk(connection, _):
+            connection.execute("PRAGMA foreign_keys=ON")
+    return db
+
+
+schema = MetaData()
+restaurants = Table(
+    "restaurants", schema,
+    Column("id", String, primary_key=True),
+    Column("name", String, nullable=False),
+    Column("city", String, index=True, nullable=False),
+    Column("cuisine", String, nullable=False),
+    Column("description", String, nullable=False),
+    Column("lat", Float, nullable=False),
+    Column("lng", Float, nullable=False),
+    Column("rating", Float, nullable=False),
+    Column("open_hours", String, nullable=False),
+    Column("is_open", Boolean, nullable=False),
+    Column("price_band", Integer, nullable=False),
+    CheckConstraint("rating BETWEEN 0 AND 5 AND price_band BETWEEN 1 AND 4"),
+    CheckConstraint("lat BETWEEN -90 AND 90 AND lng BETWEEN -180 AND 180"),
+)
+dishes = Table(
+    "dishes", schema,
+    Column("id", String, primary_key=True),
+    Column("restaurant_id", ForeignKey("restaurants.id"), index=True, nullable=False),
+    Column("name", String, nullable=False),
+    Column("veg_type", String, nullable=False),
+    Column("jain_friendly", Boolean, nullable=False),
+    Column("spice_level", Integer, nullable=False),
+    Column("allergens", JSON, nullable=False),
+    Column("price", Integer, nullable=False),
+    Column("prep_minutes", Integer, nullable=False),
+    Column("rating", Float, nullable=False),
+    CheckConstraint("veg_type IN ('veg','egg','nonveg')"),
+    CheckConstraint("NOT jain_friendly OR veg_type = 'veg'"),
+    CheckConstraint("price > 0 AND prep_minutes > 0"),
+    CheckConstraint("spice_level BETWEEN 0 AND 5 AND rating BETWEEN 0 AND 5"),
+)
+
+
+def counts(conn):
+    return {table.name: conn.scalar(select(func.count()).select_from(table))
+            for table in (restaurants, dishes)}
