@@ -54,3 +54,7 @@ flowchart TD
 ```
 
 Groq, when configured, only receives the current request text for preference extraction. It cannot call checkout. A deterministic parser and service checks enforce recognized limits. Unrecognized language can still require clarification. All commerce operations use the official MCP client over the same HTTP ASGI endpoint with the original bearer. No external self-request or separate privileged commerce path is needed. Text chunks are emitted after validation. Streaming tool events contain names, duration and success, never raw arguments or tool output.
+
+## Web client and order events
+
+The server renders the public catalogue for the selected city. After authentication the client loads profile-filtered dishes through /api/search. Cart mutations refresh the cart from commerce responses and clear the previous approval controls. Chat consumes POST /api/chat/stream using fetch so the bearer stays in the header. Each active order has a separate authenticated GET /api/orders/{order_id}/events stream. It sends status changes every three seconds at most, with heartbeats between transitions. The server opens a short read transaction per check and exits on cancellation, delivery or session expiry. The Orders tab reads the user's most recent 30 orders.

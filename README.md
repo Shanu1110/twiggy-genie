@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-A conversational food ordering project for India AI Open. The Next.js explorer browses the six-city catalogue. FastAPI provides authenticated commerce and simulated checkout via /docs. The explorer is read-only until the chat and cart UI milestone. The Streamable HTTP MCP endpoint shares the commerce services. LangGraph orchestrates conversational ordering through MCP. The web chat UI, live Groq validation and public deployment are pending.
+A conversational food ordering project for India AI Open. The Next.js app connects to FastAPI for signup, demo sessions, profile filtering, cart edits and tracking. LangGraph calls the same authenticated MCP tools available to external assistants. Public deployment and live Groq validation are pending.
 
 ## Run the catalogue
 
@@ -51,6 +51,15 @@ For regular accounts POST /api/auth/signup with email, password (10–128 charac
 
 Start the API and obtain a private test token as above. Connect to `http://127.0.0.1:8231/mcp` using Streamable HTTP with the header `Authorization: Bearer <token>`. For a public server set MCP_PUBLIC_ORIGIN to its exact HTTPS origin and preserve the Host and Authorization headers through the proxy. See [MCP setup](docs/MCP_SETUP.md).
 
+## Web walkthrough
+
+1. Select **Try a demo order** for a fresh two-hour account, or sign up with an email and password. Set your city, diet, allergens and limit. All orders are simulated.
+2. Ask for “spicy vegetarian food under ₹300” or browse **Explore** and add a dish. Use the bag icon on small screens. The cart shows quantity, budget remaining and ETA.
+3. Choose **Review order** to generate a preview. Expand the tool calls to inspect the operations. Use **No, keep cart** to decline or **Yes, place order** to approve. Totals above ₹2,000 require a second approval.
+4. Open **Orders** for progress and cancellation. The order history survives reload. The visible chat transcript resets on refresh. Session tokens live in sessionStorage and sign-out revokes the current token.
+
+The frontend proxies /api, /mcp and /health through Next.js. Set API_ORIGIN before building when FastAPI runs on another host. With both production servers and Chrome running, use `node frontend/browser-check.mjs` on Linux to repeat the desktop and mobile checks. Only use a test database. CI stores browser screenshots for five days.
+
 ## Try Genie
 
 After reseeding and starting the API, use a fresh bearer from /api/eval/token. POST /api/chat with `{"message":"something spicy under 300"}`. Read the preview before sending a separate yes. Try “make it two”, “swap it for something less spicy”, “review cart”, “no”, “clear cart”, “track”, “my usual” or “cancel my order”. Each account has one shared cart and conversation. Use /api/chat/stream for server-sent tool_start, tool_end, delta, result and error events. Tool events arrive during execution. Text chunks come from the validated response after the graph finishes.
@@ -85,3 +94,5 @@ CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,00
 21 Dec 2026 — ChatGPT assisted with the MCP adapter, typed output contracts, SDK tests and Inspector workflow. Profile checks and order transactions stay in the shared Python services.
 
 21 Dec 2026 — ChatGPT assisted with the LangGraph flow, Groq adapter, consent tests and offline evaluation. Initial runs exposed five catalogue conflicts. The agent now offers an explicit alternative when feasible. The original expected outcomes are unchanged.
+
+21 Dec 2026 — ChatGPT assisted with the responsive web interface, order status stream and Chrome integration tests. The first browser check matched the entire restaurant card and missed an existing restaurant. The revised selector targets its heading.

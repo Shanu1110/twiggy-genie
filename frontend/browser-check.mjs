@@ -49,13 +49,15 @@ try {
       await btn("Profile").waitFor();
       await btn("Explore").click();
       await page.getByLabel("Search menus").fill("Chaat Hub 1");
-      await page.locator(".store").filter({hasText:/Chaat Hub 1\b/}).first().click();
+      await page.locator(".store h3").filter({hasText:/^Chaat Hub 1$/}).click();
       await btn("Add Mysore Masala Dosa").first().click();
       await page.locator(".qty b").filter({hasText:/^1$/}).waitFor();
       await page.locator(".qty button").last().click();
       await page.getByText("₹686",{exact:true}).first().waitFor();
       await btn("Review order").click();
       await btn("Yes, place order").waitFor();
+      await page.locator("details summary").filter({hasText:"tool calls"}).first().click();
+      await page.getByText(/preview_order/).first().waitFor();
       await snap("preview");
       await btn("No, keep cart").click();
       await page.getByText(/No order placed/).waitFor();

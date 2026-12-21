@@ -41,6 +41,7 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
   const action=useRef(false);
 
   function modal(next:Mode) {
+    if(action.current) return;
     setMode(next);setError("");setDrawer(false);dialog.current?.showModal();
   }
   function reset() {
@@ -71,6 +72,12 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
   useEffect(()=>{
     if(tab==="Genie" && messages.length) bottom.current?.scrollIntoView({block:"nearest"});
   },[messages,steps,partial,tab]);
+  useEffect(()=>{
+    if(!drawer) return;
+    const escape=(e:KeyboardEvent)=>{if(e.key==="Escape") setDrawer(false)};
+    window.addEventListener("keydown",escape);
+    return ()=>window.removeEventListener("keydown",escape);
+  },[drawer]);
   const liveIds=orders.filter(o=>!terminal(o)).map(o=>o.order_id).join(",");
   useEffect(()=>{
     if(!token || !liveIds) return;
@@ -129,7 +136,7 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
       const c=quantity===undefined ? await api<Cart>("cart/items",token,"POST",{dish_id:id}) :
         await api<Cart>("cart/items/"+id,token,quantity?"PUT":"DELETE",quantity?{quantity}:undefined);
       setCart(c);setPending("");
-      if(quantity===undefined) setDrawer(true);
+      if(quantity===undefined && window.matchMedia("(max-width: 800px)").matches) setDrawer(true);
     });
   }
   function send(text:string) {
@@ -189,7 +196,7 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
       <span>{ready?diets[profile.diet]+" · ₹"+profile.budget+" limit":"Demo available"}</span><small>Simulated orders</small></div>
     <main className="wrap">
       <section className="main">
-        {!dialog.current?.open && notice}
+        {!drawer && !dialog.current?.open && notice}
         {tab==="Explore"?<Explorer key={selected} stores={stores} selected={active} choose={choose} add={id=>change(id)} ready={ready} busy={busy}/>:
         tab==="Orders"?<div className="history"><h1>Your orders</h1>
           {!orders.length && <p>No orders yet. Ask Genie to find your first meal.</p>}

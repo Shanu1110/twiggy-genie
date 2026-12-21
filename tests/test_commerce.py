@@ -208,3 +208,19 @@ def test_replaced_preview_and_cart_budget(api):
     first, second = preview(api, h), preview(api, h)
     assert place(api, h, first).status_code == 409
     assert place(api, h, second).status_code == 200
+
+
+def test_private_history_and_terminal_events(api):
+    first, other = fresh(api), fresh(api)
+    add(api, first)
+    oid = place(api, first, preview(api, first)).json()["order_id"]
+    path = "/api/orders/" + oid
+    assert api.get("/api/orders", headers=other).json() == []
+    assert api.get(path + "/events", headers=other).status_code == 404
+    assert api.get(path + "/events").status_code == 401
+    assert api.post(path + "/cancel", headers=first).is_success
+    history = api.get("/api/orders", headers=first).json()
+    assert len(history) == 1 and history[0]["order_id"] == oid
+    result = api.get(path + "/events", headers=first)
+    assert result.headers["content-type"].startswith("text/event-stream")
+    assert '"status": "CANCELLED"' in result.text
