@@ -38,7 +38,9 @@ def show(data, memory):
 
 
 def route(state):
-    text = state["text"].lower().strip(" .!?")
+    text = state["text"].lower().strip(" .!")
+    if "?" in text:
+        return {"route": "select"}
     if text in {"yes", "confirm", "yes please", "haan", "ha", "yes place it"}:
         return {"route": "confirm"}
     if text in {"no", "no thanks", "stop", "nahi", "cancel", "clear cart"}:
@@ -49,10 +51,29 @@ def route(state):
 
 
 def build_graph(tool):
+    async def checked_preview(memory):
+        data = await tool("preview_order")
+        limits = memory.get("limits", {})
+        conflict = (data["total"] > limits.get("budget", 100000)
+                    or data["eta_minutes"] > limits.get("eta", 10**9)
+                    or any(set(item["allergens"]).intersection(limits.get("exclude", []))
+                           for item in data["items"]))
+        if limits.get("diet"):
+            from .commerce import suitable
+            from types import SimpleNamespace
+            menu = await tool("get_menu", restaurant_id=data["restaurant_id"])
+            allowed = {d["id"] for d in menu["items"]
+                       if suitable(SimpleNamespace(**d), limits["diet"], limits.get("exclude", []))}
+            conflict |= any(item["dish_id"] not in allowed for item in data["items"])
+        if conflict:
+            return answer("refused", "This cart conflicts with your current restrictions. "
+                          "Change the items or clear the cart before ordering.", memory, cart=public_cart(data))
+        return show(data, memory)
+
     async def confirm(state):
         memory = state["memory"]
         if not memory.get("pending"):
-            return answer("clarify", "There’s no active preview. What would you like to order?")
+            return answer("clarify", "There’s no active preview. What would you like to order?", memory)
         result = await tool("place_order", confirmation_id=memory["pending"])
         if result["status"] == "CONFIRM_AGAIN":
             return show(result, memory)
@@ -84,7 +105,7 @@ def build_graph(tool):
         if text in {"review cart", "checkout", "preview", "show cart"}:
             if not current:
                 return answer("clarify", "Your cart is empty. What dish would you like?")
-            return show(await tool("preview_order"), memory)
+            return await checked_preview(memory)
         usual = "usual" in text or text in {"repeat my order", "reorder"}
         swap = bool(re.search(r"\bswap\b|\breplace\b|less spicy|instead", text))
         edit = bool(re.search(r"^make (it|that)|^change .*to|^double it", text))
@@ -118,9 +139,6 @@ def build_graph(tool):
                           {**memory, "limits": limits}, usage=usage)
         if current and trying and len(current) == 1:
             swap = True
-        if current and not (edit or swap):
-            return answer("clarify", "Your cart has items. Would you like to swap the dish or clear the cart?",
-                          memory, cart=cart, usage=usage)
         qty = p.quantity if p.quantity is not None else (
             preferred["quantity"] if preferred else current[0]["quantity"] if current else 1)
         if not 1 <= qty <= 99:
@@ -135,10 +153,11 @@ def build_graph(tool):
                        ["jain", "veg", "eggetarian", "nonveg"].index(p.diet) <
                        ["jain", "veg", "eggetarian", "nonveg"].index(limits["diet"])):
             limits["diet"] = p.diet
-        if "under" in text and p.budget:
-            limits["budget"] = min(limits["budget"], p.budget - 1)
         if limits.get("budget", 100000) < qty or limits.get("eta", 1) < 1:
-            return answer("refused", "I can’t meet that budget or delivery time.", memory)
+            return answer("refused", "I can’t meet that budget or delivery time.", {**memory, "limits": limits})
+        if current and not (edit or swap):
+            return answer("clarify", "Your cart has items. Would you like to swap the dish or clear the cart?",
+                          {**memory, "limits": limits}, cart=cart, usage=usage)
         args = dict(include_items=True, quantity=qty, diet=limits.get("diet"), exclude=limits["exclude"],
                     max_eta=limits.get("eta"), min_spice=4 if p.spicy else 0)
         if "budget" in limits:
@@ -185,8 +204,7 @@ def build_graph(tool):
                        dish_id=dish["id"], quantity=qty)
         else:
             await tool("update_cart_item" if edit else "add_to_cart", dish_id=dish["id"], quantity=qty)
-        data = await tool("preview_order")
-        result = show(data, {"spice": dish["spice_level"], "limits": limits})
+        result = await checked_preview({"spice": dish["spice_level"], "limits": limits})
         result["reply"] = store["name"] + " · " + result["reply"]
         result["usage"] = usage
         return result

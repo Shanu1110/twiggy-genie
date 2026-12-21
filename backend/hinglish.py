@@ -3,7 +3,7 @@ import re
 
 
 def normalize(text):
-    t = text.casefold().strip(" .!?")
+    t = text.casefold().strip(" .!")
     exact = {
         "haan": "yes", "haan ji": "yes", "haan kar do": "yes",
         "nahi": "no", "nahin": "no", "mat karo": "no",

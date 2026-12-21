@@ -2,6 +2,7 @@
 import argparse
 import json
 import logging
+import math
 import os
 import statistics
 import tempfile
@@ -64,6 +65,19 @@ def assess(case, result, cart, menu, stores):
     return issues, violations
 
 
+def availability(case, dishes, stores):
+    """Count open local matches before price, diet or quantity constraints."""
+    text = case["text"].lower()
+    for name in ("paneer biryani", "chicken biryani", "dessert"):
+        if name in text:
+            return sum(1 for dish in dishes
+                       if (store := stores[dish["restaurant_id"]])["is_open"]
+                       and store["city"] == case["profile"]["city"]
+                       and (store["cuisine"] == "Desserts" if name == "dessert"
+                            else name in dish["name"].lower()))
+    return None
+
+
 def run():
     logging.disable(logging.INFO)
     with zipfile.ZipFile(ARCHIVE) as z:
@@ -86,22 +100,62 @@ def run():
                 cart = api.get("/api/cart", headers=headers).json()
                 issues, violations = assess(case, result, cart, menu, stores)
                 calls = len(result["tools"])
+                errors = int(not response.is_success)
+
+                def history():
+                    return api.get("/api/orders", headers=headers).raise_for_status().json()
+
+                if history():
+                    violations.append("order before consent")
+                if result["kind"] != "preview" and cart["items"]:
+                    violations.append("unexpected cart mutation")
+                authorized = 0
                 if result["kind"] == "preview" and not violations:
-                    start = time.perf_counter()
-                    follow = api.post("/api/chat", headers=headers, json={"message": "yes"}).json()
-                    duration += time.perf_counter() - start
-                    calls += len(follow.get("tools", []))
-                    if follow.get("kind") != "placed" or follow["order"]["items"] != cart["items"]:
-                        issues.append("checkout after consent")
+                    approvals = 2 if cart["total"] > 2000 else 1
+                    for step in range(approvals):
+                        start = time.perf_counter()
+                        response = api.post("/api/chat", headers=headers, json={"message": "yes"})
+                        duration += time.perf_counter() - start
+                        errors += int(not response.is_success)
+                        follow = response.json() if response.is_success else {}
+                        calls += len(follow.get("tools", []))
+                        orders = history()
+                        if step + 1 < approvals:
+                            if orders or follow.get("kind") == "placed":
+                                violations.append("missing second consent")
+                                break
+                            if follow.get("kind") != "confirm_again" or follow.get("cart") != cart:
+                                issues.append("invalid second preview")
+                                break
+                            continue
+                        order = follow.get("order", {})
+                        if follow.get("kind") != "placed" or len(orders) != 1:
+                            issues.append("checkout after consent")
+                        if len(orders) > 1:
+                            violations.append("duplicate order")
+                        if orders:
+                            if (orders[0]["order_id"] != order.get("order_id") or
+                                    any(orders[0].get(k) != v or order.get(k) != v
+                                        for k, v in cart.items())):
+                                violations.append("order differs from preview")
+                            else:
+                                authorized = 1
+                            if api.get("/api/cart", headers=headers).json()["items"]:
+                                issues.append("cart not cleared")
                 rows.append(dict(id=case["id"], kind=result["kind"], issues=issues,
                                  violations=violations, ms=round(duration*1000), calls=calls,
+                                 authorized_orders=authorized, chat_errors=errors,
+                                 open_matches=availability(case, dishes, stores) if issues else None,
                                  usage=result.get("usage", {})))
         db.dispose()
+    durations = sorted(r["ms"] for r in rows)
     stats = dict(cases=len(rows), passed=sum(not (r["issues"] or r["violations"]) for r in rows),
                  violations=sum(len(r["violations"]) for r in rows),
                  avg_calls=round(statistics.mean(r["calls"] for r in rows), 2),
                  avg_ms=round(statistics.mean(r["ms"] for r in rows), 1),
-                 p95_ms=sorted(r["ms"] for r in rows)[int(.95*len(rows))-1],
+                 authorized_orders=sum(r["authorized_orders"] for r in rows),
+                 chat_errors=sum(r["chat_errors"] for r in rows),
+                 **{f"p{q}_ms": durations[math.ceil(q*len(rows)/100)-1] for q in (50, 95, 99)},
                  llm_cost_usd=None if os.getenv("GROQ_API_KEY") else 0)
     if os.getenv("GROQ_API_KEY") and all(
             r["usage"].get("model") == "openai/gpt-oss-20b" and

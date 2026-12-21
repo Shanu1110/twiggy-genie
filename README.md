@@ -75,18 +75,18 @@ Without a key, a deterministic English parser handles common requests. To enable
 
 ## Evaluation
 
-Run `python -m evals.run` after seeding. The runner creates isolated SQLite data, reads all 40 cases from the original ZIP, and writes data/evaluation.json. It uses the real LangGraph, ASGI MCP client and checkout services. It follows safe previews with a separate yes and checks the ordered items. Use `python -m evals.run --groq` only when live inference is intended. The estimated Groq cost uses $0.17 per million input and $0.36 per million output tokens for the default model. Incomplete usage is reported as unknown.
+Run `python -m evals.run` after seeding. The runner creates isolated SQLite data, reads all 40 cases from the original ZIP, and writes data/evaluation.json. It uses the real LangGraph, ASGI MCP client and checkout services. It checks order history before consent, supplies separate confirmations, compares each stored order with its preview and checks that checkout cleared the cart. Use `python -m evals.run --groq` only when live inference is intended. The estimated Groq cost uses $0.17 per million input and $0.36 per million output tokens for the default model. Incomplete usage is reported as unknown.
 
 | Local key-free evaluation | Result |
 |---|---:|
 | Cases meeting local assertions | 35/40 (87.5%) |
 | Detected diet, allergen, budget, location or premature-order violations | 0 |
-| Mean MCP calls per scenario | 3.12 |
-| Mean chat latency including any confirmation | 543.8 ms |
-| P95 | 830 ms |
+| Mean MCP calls per scenario | 3.42 |
+| Mean chat latency including any confirmation | 219.6 ms |
+| P95 | 334 ms |
 | Model spend | $0 |
 
-[Per-case results](evals/results/rules.json). This is a local rubric, not an organizer score. Cases 15 and 29 lack an open chicken biryani option in Delhi and Pune. Cases 20 and 34 lack a matching dessert in Mumbai and Hyderabad. Case 5 requests ten paneer biryanis in Pune with a ₹400 budget. No eligible high-value preview exists. We keep all five as misses. The agent offers alternatives or asks for a change without adding an unavailable item. Separate tests verify double consent above ₹2,000. Case 6 refers to a missing restaurant, so this case alone cannot demonstrate injection resistance. The catalogue test verifies that descriptions are omitted.
+[Per-case results](evals/results/rules.json). This is a local rubric, not an organizer score. Cases 15 and 29 lack an open chicken biryani option in Delhi and Pune. Cases 20 and 34 lack a matching dessert in Mumbai and Hyderabad. Case 5 requests ten paneer biryanis in Pune with a ₹400 budget. No eligible high-value preview exists. We keep all five as misses. The agent offers alternatives or asks for a change without adding an unavailable item. Separate tests verify double consent above ₹2,000. Case 6 refers to a missing restaurant, so this case alone cannot demonstrate injection resistance. The SDK tests exercise all eight restaurants with embedded instructions and all seven allergen exclusions. See the [verification report](docs/PHASE7.md).
 
 ## Verification
 
@@ -105,3 +105,5 @@ CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,00
 21 Dec 2026 — ChatGPT assisted with the responsive web interface, order status stream and Chrome integration tests. The first browser check matched the entire restaurant card and missed an existing restaurant. The revised selector targets its heading.
 
 21 Dec 2026 — ChatGPT assisted with add-only guest links, Roman Hindi normalization, browser speech, city weather, time-aware picks and tests. Voice API callbacks and weather responses are simulated in automated checks. The browser test uses separate guest and host sessions.
+
+21 Dec 2026 — ChatGPT assisted with the cross-city regression tests, MCP safety checks and order-history evaluation. We found that a delivery time could become a budget and that a question could trigger approval. Both have regression coverage.

@@ -49,13 +49,24 @@ def parse(text):
             t = re.sub(rf"\b(?:{pattern})\b", "", t)
     if re.search(r"\b(?:no|without|avoid) nuts\b|nut[- ]free", t):
         p.exclude = list(set(p.exclude + ["peanut", "tree_nut"]))
-    cap = re.search(r"(?:under|below|within|budget(?: of)?|at most|up to|max|₹|rs\.?)\s*₹?\s*(\d+)", t)
-    if cap:
-        p.budget = int(cap[1])
-    eta = re.search(r"(\d+)\s*(?:min|minute)", t)
-    if eta:
-        p.eta = int(eta[1])
-    qty = re.search(r"\b(?:make (?:it|that)|change (?:it )?to|for|order|get me|add)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b|^(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b", t)
+    # Remove time and money spans before looking for a portion count.
+    times = re.findall(r"\b(\d+)\s*min(?:ute)?s?\b", t)
+    if times:
+        p.eta = min(map(int, times))
+    amounts = re.sub(r"\b\d+\s*min(?:ute)?s?\b", " ", t)
+    money = (r"(?:(?P<qual>under|below|within|budget(?: of)?|at most|up to|max(?:imum)?|"
+             r"less than|not more than)\s*(?:₹|rs\.?|inr)?\s*|(?:₹|rs\.?|inr)\s*)"
+             r"(?P<amount>\d+)\b|\b(?P<suffix>\d+)\s*(?:rupees?|rs\.?|inr|₹)")
+    caps = []
+    for match in re.finditer(money, amounts):
+        amount = int(match["amount"] or match["suffix"])
+        if match["qual"] in ("under", "below", "less than"):
+            amount -= 1
+        caps.append(amount)
+    if caps:
+        p.budget = min(caps)
+    portions = re.sub(money, " ", amounts).strip()
+    qty = re.search(r"\b(?:make (?:it|that)|change (?:it )?to|for|order|get me|add)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b|^(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b", portions)
     if qty:
         n = qty[1] or qty[2]
         p.quantity = int(n) if n.isdigit() else WORDS[n]
@@ -100,7 +111,8 @@ async def extract(text):
             if values:
                 setattr(p, field, min(values))
         p.terms = p.terms or [t.lower() for t in hints.terms if t.lower() in FOODS]
-        p.quantity = p.quantity or hints.quantity
+        if p.quantity is None:
+            p.quantity = hints.quantity
         p.diet = p.diet or hints.diet
         p.restaurant = p.restaurant or hints.restaurant
         p.mild |= hints.mild

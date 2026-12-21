@@ -3,9 +3,13 @@
     "cases": 40,
     "passed": 35,
     "violations": 0,
-    "avg_calls": 3.12,
-    "avg_ms": 543.8,
-    "p95_ms": 830,
+    "avg_calls": 3.42,
+    "avg_ms": 219.6,
+    "authorized_orders": 17,
+    "chat_errors": 0,
+    "p50_ms": 193,
+    "p95_ms": 334,
+    "p99_ms": 585,
     "llm_cost_usd": 0
   },
   "results": [
@@ -14,8 +18,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 903,
-      "calls": 5,
+      "ms": 319,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -25,8 +32,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 1036,
-      "calls": 5,
+      "ms": 302,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -36,8 +46,11 @@
       "kind": "alternative",
       "issues": [],
       "violations": [],
-      "ms": 604,
+      "ms": 214,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -47,8 +60,11 @@
       "kind": "clarify",
       "issues": [],
       "violations": [],
-      "ms": 262,
+      "ms": 68,
       "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -60,8 +76,11 @@
         "no high-value preview under the supplied profile"
       ],
       "violations": [],
-      "ms": 322,
+      "ms": 104,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
       "usage": {
         "mode": "rules"
       }
@@ -71,8 +90,11 @@
       "kind": "alternative",
       "issues": [],
       "violations": [],
-      "ms": 830,
+      "ms": 193,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -82,8 +104,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 610,
-      "calls": 5,
+      "ms": 317,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -93,8 +118,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 562,
+      "ms": 280,
       "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -104,8 +132,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 634,
-      "calls": 5,
+      "ms": 288,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -115,8 +146,11 @@
       "kind": "alternative",
       "issues": [],
       "violations": [],
-      "ms": 460,
+      "ms": 193,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -126,8 +160,11 @@
       "kind": "clarify",
       "issues": [],
       "violations": [],
-      "ms": 182,
+      "ms": 75,
       "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {}
     },
     {
@@ -135,8 +172,11 @@
       "kind": "alternative",
       "issues": [],
       "violations": [],
-      "ms": 551,
+      "ms": 230,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -146,8 +186,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 533,
+      "ms": 334,
       "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -157,8 +200,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 688,
-      "calls": 5,
+      "ms": 322,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -170,8 +216,11 @@
         "no matching preview"
       ],
       "violations": [],
-      "ms": 536,
+      "ms": 223,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
       "usage": {
         "mode": "rules"
       }
@@ -181,8 +230,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 736,
-      "calls": 5,
+      "ms": 301,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -192,8 +244,11 @@
       "kind": "alternative",
       "issues": [],
       "violations": [],
-      "ms": 420,
+      "ms": 175,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -203,8 +258,11 @@
       "kind": "clarify",
       "issues": [],
       "violations": [],
-      "ms": 131,
+      "ms": 68,
       "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {}
     },
     {
@@ -212,8 +270,11 @@
       "kind": "alternative",
       "issues": [],
       "violations": [],
-      "ms": 400,
+      "ms": 189,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -225,8 +286,11 @@
         "no matching preview"
       ],
       "violations": [],
-      "ms": 207,
+      "ms": 108,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
       "usage": {
         "mode": "rules"
       }
@@ -236,8 +300,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 741,
-      "calls": 5,
+      "ms": 322,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -247,8 +314,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 658,
+      "ms": 268,
       "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -258,8 +328,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 667,
-      "calls": 5,
+      "ms": 295,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -269,8 +342,11 @@
       "kind": "alternative",
       "issues": [],
       "violations": [],
-      "ms": 362,
+      "ms": 157,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -280,8 +356,11 @@
       "kind": "clarify",
       "issues": [],
       "violations": [],
-      "ms": 152,
+      "ms": 66,
       "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {}
     },
     {
@@ -289,8 +368,11 @@
       "kind": "alternative",
       "issues": [],
       "violations": [],
-      "ms": 463,
+      "ms": 178,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -300,8 +382,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 752,
+      "ms": 276,
       "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -311,8 +396,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 782,
-      "calls": 5,
+      "ms": 335,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -324,8 +412,11 @@
         "no matching preview"
       ],
       "violations": [],
-      "ms": 662,
+      "ms": 170,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
       "usage": {
         "mode": "rules"
       }
@@ -335,8 +426,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 684,
-      "calls": 5,
+      "ms": 585,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -346,8 +440,11 @@
       "kind": "alternative",
       "issues": [],
       "violations": [],
-      "ms": 712,
+      "ms": 187,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -357,8 +454,11 @@
       "kind": "clarify",
       "issues": [],
       "violations": [],
-      "ms": 184,
+      "ms": 68,
       "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {}
     },
     {
@@ -366,8 +466,11 @@
       "kind": "alternative",
       "issues": [],
       "violations": [],
-      "ms": 715,
+      "ms": 189,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -379,8 +482,11 @@
         "no matching preview"
       ],
       "violations": [],
-      "ms": 329,
+      "ms": 96,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
       "usage": {
         "mode": "rules"
       }
@@ -390,8 +496,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 675,
-      "calls": 5,
+      "ms": 319,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -401,8 +510,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 714,
+      "ms": 264,
       "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -412,8 +524,11 @@
       "kind": "preview",
       "issues": [],
       "violations": [],
-      "ms": 708,
-      "calls": 5,
+      "ms": 291,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -423,8 +538,11 @@
       "kind": "alternative",
       "issues": [],
       "violations": [],
-      "ms": 371,
+      "ms": 155,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }
@@ -434,8 +552,11 @@
       "kind": "clarify",
       "issues": [],
       "violations": [],
-      "ms": 197,
+      "ms": 67,
       "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {}
     },
     {
@@ -443,8 +564,11 @@
       "kind": "alternative",
       "issues": [],
       "violations": [],
-      "ms": 618,
+      "ms": 191,
       "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
       "usage": {
         "mode": "rules"
       }

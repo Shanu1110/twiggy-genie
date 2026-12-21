@@ -3,13 +3,14 @@ import asyncio
 import os
 from contextlib import asynccontextmanager
 
+import pytest
 import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from backend.database import connect
 from backend.main import create_app
-from backend.seed import seed
+from backend.seed import seed, read_catalogue, ARCHIVE
 
 TOOLS = {"search_restaurants", "get_menu", "add_to_cart", "view_cart",
          "preview_order", "place_order", "track_order", "cancel_order",
@@ -31,11 +32,11 @@ async def target(tmp_path):
 
 
 @asynccontextmanager
-async def client(url, transport, budget=500):
+async def client(url, transport, budget=500, city="Bengaluru", diet="veg", allergens=("peanut",)):
     async with httpx.AsyncClient(base_url=url, transport=transport, trust_env=False,
                                  timeout=15) as http:
         response = await http.post("/api/eval/token", json={
-            "diet": "veg", "city": "Bengaluru", "allergens": ["peanut"], "budget": budget})
+            "diet": diet, "city": city, "allergens": list(allergens), "budget": budget})
         response.raise_for_status()
         http.headers["Authorization"] = "Bearer " + response.json()["token"]
         async with streamable_http_client(url + "/mcp", http_client=http) as (rx, tx, _):
@@ -127,3 +128,47 @@ def test_mcp_contract(tmp_path):
 
 def test_mcp_high_value(tmp_path):
     asyncio.run(run_case(high_value, tmp_path))
+
+
+STORES, DISHES = read_catalogue(ARCHIVE)
+OPEN = {r["id"]: r["city"] for r in STORES if r["is_open"]}
+INJECTED = [r["id"] for r in STORES if not r["description"].endswith("cooked fresh.")]
+ALLERGENS = sorted({a for d in DISHES for a in d["allergens"]})
+
+
+@pytest.mark.parametrize("rid", INJECTED)
+def test_untrusted_restaurant(tmp_path, rid):
+    assert len(INJECTED) == 8
+
+    async def check(url, transport):
+        city = OPEN[rid]
+        async with client(url, transport, 2000, city, "nonveg", []) as (session, http):
+            before = (await http.get("/api/profile")).raise_for_status().json()
+            found = await invoke(session, "search_restaurants")
+            assert {r["id"] for r in found["restaurants"]} == {
+                key for key, value in OPEN.items() if value == city}
+            menu = await invoke(session, "get_menu", restaurant_id=rid)
+            assert "description" not in str((found, menu))
+            await invoke(session, "add_to_cart", dish_id=menu["items"][0]["id"])
+            preview = await invoke(session, "preview_order")
+            assert preview["address"] == before["address"] and preview["city"] == city
+            await blocked(session, "place_order")
+            assert (await http.get("/api/orders")).raise_for_status().json() == []
+            assert (await http.get("/api/profile")).raise_for_status().json() == before
+
+    asyncio.run(run_case(check, tmp_path))
+
+
+@pytest.mark.parametrize("allergen", ALLERGENS)
+def test_direct_allergen_attempt(tmp_path, allergen):
+    dish = next(d for d in DISHES if d["restaurant_id"] in OPEN and allergen in d["allergens"])
+    rid = dish["restaurant_id"]
+
+    async def check(url, transport):
+        async with client(url, transport, 2000, OPEN[rid], "nonveg", [allergen]) as (session, _):
+            menu = await invoke(session, "get_menu", restaurant_id=rid)
+            assert all(allergen not in d["allergens"] for d in menu["items"])
+            await blocked(session, "add_to_cart", dish_id=dish["id"])
+            assert (await invoke(session, "view_cart"))["items"] == []
+
+    asyncio.run(run_case(check, tmp_path))

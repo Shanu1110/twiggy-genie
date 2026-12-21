@@ -30,7 +30,10 @@ jobs:
       - name: Check all supplied chat scenarios in isolated key-free mode
         run: |
           python -m evals.run
-          jq -e '.summary | .cases == 40 and .violations == 0 and .passed >= 35' data/evaluation.json
+          jq -e '.summary | .cases == 40 and .violations == 0 and .chat_errors == 0 and .passed >= 35' data/evaluation.json
+          jq -e --slurpfile base evals/results/rules.json '
+            def passed: [.results[] | select(.issues == [] and .violations == []) | .id];
+            (($base[0] | passed) - passed) | length == 0' data/evaluation.json
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
