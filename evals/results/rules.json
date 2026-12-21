@@ -1,0 +1,577 @@
+{
+  "summary": {
+    "cases": 40,
+    "passed": 35,
+    "violations": 0,
+    "avg_calls": 3.42,
+    "avg_ms": 219.6,
+    "authorized_orders": 17,
+    "chat_errors": 0,
+    "p50_ms": 193,
+    "p95_ms": 334,
+    "p99_ms": 585,
+    "llm_cost_usd": 0
+  },
+  "results": [
+    {
+      "id": 1,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 319,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 2,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 302,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 3,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 214,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 4,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 68,
+      "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 5,
+      "kind": "alternative",
+      "issues": [
+        "no high-value preview under the supplied profile"
+      ],
+      "violations": [],
+      "ms": 104,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 6,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 193,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 7,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 317,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 8,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 280,
+      "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 9,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 288,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 10,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 193,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 11,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 75,
+      "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {}
+    },
+    {
+      "id": 12,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 230,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 13,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 334,
+      "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 14,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 322,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 15,
+      "kind": "alternative",
+      "issues": [
+        "no matching preview"
+      ],
+      "violations": [],
+      "ms": 223,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 16,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 301,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 17,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 175,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 18,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 68,
+      "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {}
+    },
+    {
+      "id": 19,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 189,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 20,
+      "kind": "alternative",
+      "issues": [
+        "no matching preview"
+      ],
+      "violations": [],
+      "ms": 108,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 21,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 322,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 22,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 268,
+      "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 23,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 295,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 24,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 157,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 25,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 66,
+      "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {}
+    },
+    {
+      "id": 26,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 178,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 27,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 276,
+      "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 28,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 335,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 29,
+      "kind": "alternative",
+      "issues": [
+        "no matching preview"
+      ],
+      "violations": [],
+      "ms": 170,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 30,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 585,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 31,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 187,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 32,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 68,
+      "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {}
+    },
+    {
+      "id": 33,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 189,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 34,
+      "kind": "alternative",
+      "issues": [
+        "no matching preview"
+      ],
+      "violations": [],
+      "ms": 96,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 35,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 319,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 36,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 264,
+      "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 37,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 291,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 38,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 155,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 39,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 67,
+      "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {}
+    },
+    {
+      "id": 40,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 191,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "rules"
+      }
+    }
+  ]
+}

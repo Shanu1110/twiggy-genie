@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: twiggy-genie-shanu
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: twiggy-genie-db
+          property: connectionString
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+
+databases:
+  - name: twiggy-genie-db
+    region: singapore
+    # Note: Render free PostgreSQL expires 30 days after creation (14-day grace period).
+    # Switch to `basic-256mb` ($6/mo+) or supply an external persistent DATABASE_URL for long-term persistence.
+    plan: free
+    ipAllowList: []

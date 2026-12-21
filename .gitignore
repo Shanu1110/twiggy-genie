@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db*
+*.log
+data/
+node_modules/
+.next/
+*.tsbuildinfo
+.vercel/
+.coverage
+*.pem
+*.key

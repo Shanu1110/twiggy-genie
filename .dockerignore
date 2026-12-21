@@ -1,0 +1,11 @@
+**
+!backend/
+!backend/*.py
+!requirements.txt
+!frontend/
+!frontend/package.json
+!frontend/next.config.mjs
+!frontend/app/
+!frontend/app/**
+!deploy/
+!deploy/start.sh
