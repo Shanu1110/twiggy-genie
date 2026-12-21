@@ -5,7 +5,7 @@ permissions:
 jobs:
   postgres:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     services:
       postgres:
         image: postgres:16
@@ -37,28 +37,35 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-audit --no-fund && npm run build
+      - run: npm install --no-audit --no-fund
         working-directory: frontend
-      - name: Verify MCP over HTTP and browser-facing menu against PostgreSQL
+      - name: Build and exercise the deployment image
         run: |
-          DATABASE_URL="$TEST_DATABASE_URL" python -m uvicorn backend.main:app --port 8231 &
-          npm --prefix frontend run start &
-          curl --fail --retry 12 --retry-delay 1 --retry-connrefused http://127.0.0.1:8231/health
-          MCP_TEST_URL=http://127.0.0.1:8231 python -m pytest tests/test_mcp.py -q
+          docker build -t twiggy:ci .
+          docker run -d --name twiggy --network host -e PORT=3000 \
+            -e DATABASE_URL="$TEST_DATABASE_URL" -e RENDER_EXTERNAL_URL=https://twiggy.example.org twiggy:ci
+          curl --fail --retry 18 --retry-delay 2 --retry-connrefused http://127.0.0.1:3000/health
+          MCP_TEST_URL=http://127.0.0.1:3000 python -m pytest tests/test_mcp.py -q
           curl --fail --retry 12 --retry-delay 1 --retry-connrefused 'http://localhost:3000/?city=Bengaluru&restaurant=R001' -o /tmp/menu.html
           grep -Fq 'Mysore Masala Dosa' /tmp/menu.html
-          token=$(curl -fsS http://127.0.0.1:8231/api/eval/token -H 'Content-Type: application/json' -d '{"city":"Bengaluru","diet":"veg","budget":500,"allergens":["peanut"]}' | jq -er .token)
+          token=$(curl -fsS http://127.0.0.1:3000/api/eval/token -H 'Content-Type: application/json' -d '{"city":"Bengaluru","diet":"veg","budget":500,"allergens":["peanut"]}' | jq -er .token)
           echo "::add-mask::$token"
-          curl -fsS http://127.0.0.1:8231/api/chat/stream -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"message":"spicy vegetarian food under 300"}' > /tmp/chat.events
+          curl -fsS http://127.0.0.1:3000/api/chat/stream -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"message":"spicy vegetarian food under 300"}' > /tmp/chat.events
           grep -Fq 'event: tool_start' /tmp/chat.events
           grep -Fq '"kind": "preview"' /tmp/chat.events
-          npx --yes @modelcontextprotocol/inspector --cli http://127.0.0.1:8231/mcp --transport http --method tools/list --header "Authorization: Bearer $token" > /tmp/tools.json
+          npx --yes @modelcontextprotocol/inspector --cli http://127.0.0.1:3000/mcp --transport http --method tools/list --header "Authorization: Bearer $token" > /tmp/tools.json
           for tool in search_restaurants get_menu add_to_cart view_cart preview_order place_order track_order cancel_order; do
             grep -qw "$tool" /tmp/tools.json
           done
           echo "MCP Inspector discovered all eight required tools"
 
           node frontend/browser-check.mjs
+          docker restart twiggy
+          curl --fail --retry 18 --retry-delay 2 --retry-connrefused http://127.0.0.1:3000/health
+          curl -fsS http://127.0.0.1:3000/api/cart -H "Authorization: Bearer $token" | jq -e '.total > 0 and .total < 300'
+      - name: Diagnose container failures
+        if: failure()
+        run: docker logs --tail 60 twiggy || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

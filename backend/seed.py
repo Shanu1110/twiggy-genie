@@ -57,11 +57,15 @@ def seed(engine, path=ARCHIVE):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--download", action="store_true")
+    parser.add_argument("--download-only", action="store_true")
     args = parser.parse_args()
-    if args.download and not ARCHIVE.exists():
+    if (args.download or args.download_only) and not ARCHIVE.exists():
         with urllib.request.urlopen(URL, timeout=30) as response:
             data = response.read(1_000_000)
         verify(data)
         ARCHIVE.parent.mkdir(exist_ok=True)
         ARCHIVE.write_bytes(data)
-    print(seed(connect()))
+    if args.download_only:
+        read_catalogue(ARCHIVE)
+    else:
+        print(seed(connect()))
