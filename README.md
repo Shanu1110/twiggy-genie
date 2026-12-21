@@ -1,6 +1,8 @@
 # Twiggy Genie
 
-A conversational food ordering project for India AI Open. The Next.js app connects to FastAPI for signup, demo sessions, profile filtering, cart edits and tracking. LangGraph calls the same authenticated MCP tools available to external assistants. Live Groq schema extraction is verified locally; public Render deployment and public MCP verification remain pending.
+A conversational food ordering project for India AI Open. The Next.js app connects to FastAPI for signup, demo sessions, profile filtering, cart edits and tracking. LangGraph calls the same authenticated MCP tools available to external assistants.
+
+**Live demo:** https://twiggy-genie-shanu.onrender.com · **Health:** https://twiggy-genie-shanu.onrender.com/health · **MCP endpoint:** `https://twiggy-genie-shanu.onrender.com/mcp` (Streamable HTTP with `Authorization: Bearer <token>`)
 
 ## Run the catalogue
 
@@ -109,3 +111,5 @@ CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,00
 21 Dec 2026 — ChatGPT assisted with the cross-city regression tests, MCP safety checks and order-history evaluation. We found that a delivery time could become a budget and that a question could trigger approval. Both have regression coverage.
 
 21 Dec 2026 — Verified live Groq (`openai/gpt-oss-20b`) extraction and added `GroqPreferences` after catching a live `HTTP 400 tool_use_failed` when the model emitted `null` for `exclude`. Re-tested all 35 extraction-eligible eval cases (0 schema errors, 35/40 overall, 0 violations) and added `GROQ_API_KEY` (`sync: false`) plus the free-tier 30-day PostgreSQL note to `render.yaml`. Verified the multi-stage Docker image against PostgreSQL 16 locally (`~133 MiB` RAM, cart persisted across restart, 17/17 HTTP MCP tests passing).
+
+21 Dec 2026 — Verified the live Render deployment at `https://twiggy-genie-shanu.onrender.com`: `/health` returned `200 ok` (120 restaurants, 3,000 dishes), SSR rendered `Mysore Masala Dosa`, live Groq (`openai/gpt-oss-20b`) returned `mode: "groq"` over `/api/chat/stream` with redacted SSE events, order preview → place → cancel succeeded, `MCP_TEST_URL=https://twiggy-genie-shanu.onrender.com python -m pytest tests/test_mcp.py -q` passed **17/17** (including all 8 prompt-injected restaurants and 7 allergen checks), and MCP Inspector CLI discovered all 13 tools (including the 8 required).
