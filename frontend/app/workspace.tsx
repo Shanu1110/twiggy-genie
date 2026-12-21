@@ -189,7 +189,7 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
       <div className="actions">
         <button className="icon" aria-label="Toggle theme" onClick={()=>{localStorage.setItem("twiggy.theme",dark?"light":"dark");setDark(!dark)}}>{dark?<Sun/>:<Moon/>}</button>
         <button className="icon mobile" aria-label="Open cart" onClick={()=>setDrawer(true)}><ShoppingBag/>{cart.items.length>0 && <b>{cart.items.length}</b>}</button>
-        <button className="outline" onClick={()=>modal(ready?"profile":"login")}><CircleUserRound size={17}/>{ready?"Profile":"Sign in"}</button>
+        <button className="outline" disabled={busy} onClick={()=>modal(ready?"profile":"login")}><CircleUserRound size={17}/>{ready?"Profile":"Sign in"}</button>
       </div>
     </div></header>
     <div className="wrap location"><button onClick={()=>modal(ready?"profile":"demo")}><MapPin size={17}/>{profile.city}<Settings2 size={14}/></button>
@@ -226,7 +226,7 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
             <div ref={bottom}/>
           </div>}
           <div className="composer"><form onSubmit={e=>{e.preventDefault();send(input)}}>
-            <input aria-label="Message Genie" placeholder="Ask Genie for a dish, a swap or your usual…" value={input} maxLength={800} onChange={e=>setInput(e.target.value)}/>
+            <input aria-label="Message Genie" placeholder="Ask Genie about food…" value={input} maxLength={800} onChange={e=>setInput(e.target.value)}/>
             <button className="primary icon" aria-label="Send message" disabled={busy||!input.trim()}><ArrowUp/></button>
           </form><small>Review your cart before confirming. No real payments.</small></div>
         </>}

@@ -22,6 +22,15 @@ try {
     };
     try {
       await page.goto("http://localhost:3000/",{waitUntil:"networkidle"});
+      await page.evaluate(()=>document.fonts.ready);
+      assert(await page.evaluate(()=>{
+        const title=document.querySelector(".hero h1");
+        const range=document.createRange();
+        range.selectNodeContents(title);
+        const plate=document.querySelector(".plate");
+        const art=plate.parentElement.getBoundingClientRect();
+        return range.getBoundingClientRect().right < art.left + art.width*0.15;
+      }),"Hero heading must leave room for the illustration");
       await snap("home");
       if(width===1440) {
         const email=randomUUID()+"@example.org", password=randomUUID();
@@ -66,6 +75,11 @@ try {
       await btn("Confirm again").click();
       await page.getByText(/Simulated order placed/).waitFor();
       await btn("Orders").click();
+      if(width===1440) {
+        await page.locator(".track h2").filter({hasText:/accepted/i}).waitFor({timeout:42000});
+        console.log("PASS streamed PLACED to ACCEPTED without refresh");
+        await snap("tracking");
+      }
       await btn("Cancel order").click();
       await page.locator(".track h2").filter({hasText:/cancelled/i}).waitFor();
       await page.reload();
@@ -73,6 +87,7 @@ try {
       await btn("Orders").click();
       await page.getByText(/^cancelled$/i).first().waitFor();
       await btn("Toggle theme").click();
+      await page.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished)));
       await snap("history");
       assert.deepEqual(errors,[]);
       console.log(width,"PASS account, cart, chat, double consent, cancellation and refresh");

@@ -190,3 +190,30 @@ fieldset{border:none;margin:12px 0 0;padding:0}
   dialog{padding:26px 19px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Keep the heading and the plate in separate areas, even beside the cart. */
+.hero{container-type:inline-size}
+.hero h1{font-size:min(10cqw,72px)}
+.hero p{max-width:53%}
+aside>.basket{margin-top:0}
+.prompts button{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0}
+@media(max-width:970px){
+  .prompts button{flex-direction:row;align-items:center;gap:12px}
+}
+@media(max-width:800px){
+  .hero h1{font-size:min(10cqw,59px)}
+  .hero p{max-width:57%}
+}
+@media(max-width:520px){
+  .hero h1{font-size:10cqw}
+  .hero .coral{padding:10px 13px;font-size:13px}
+  .art{top:49%}
+  .composer small{font-size:11px}
+}
+@media(max-width:360px){
+  .art{top:42%;right:-18%}
+  .hero .eyebrow{letter-spacing:.08em}
+  .location span{font-size:11px}
+  .brand{font-size:18px}
+  .prompts button{gap:8px}
+}
