@@ -84,10 +84,22 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
     const controller=new AbortController();
     const update=(item:Order)=>setOrders(prev=>prev.map(o=>o.order_id===item.order_id?item:o));
     async function watch(id:string) {
+      let lastFrame=Date.now();
+      const fallback=window.setInterval(async()=>{
+        if(controller.signal.aborted || Date.now()-lastFrame<9000) return;
+        try {
+          const fresh=await api<Order>("orders/"+id,token,"GET",undefined,controller.signal);
+          if(!controller.signal.aborted) update(fresh);
+        } catch {if(!controller.signal.aborted) setError("Tracking interrupted. Reconnecting…")}
+      },6000);
+      controller.signal.addEventListener("abort",()=>clearInterval(fallback),{once:true});
       while(!controller.signal.aborted) {
         try {
           const res=await request("orders/"+id+"/events",token,"GET",undefined,controller.signal);
-          await events(res,(_,item)=>update(item));
+          await events(res,(event,item)=>{
+            lastFrame=Date.now();
+            if(event==="message" && !controller.signal.aborted) update(item);
+          });
         } catch {
           if(controller.signal.aborted) return;
           try {update(await api<Order>("orders/"+id,token,"GET",undefined,controller.signal))}

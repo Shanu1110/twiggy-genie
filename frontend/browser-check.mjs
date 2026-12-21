@@ -9,6 +9,8 @@ try {
   for (const width of [1440,390]) {
     const page=await browser.newPage({viewport:{width,height:width===390?844:960}});
     const errors=[];
+    let trackingReads=0;
+    page.on("request",r=>{if(r.method()==="GET" && /\/api\/orders\/[a-f0-9]+$/.test(r.url())) trackingReads++});
     page.on("pageerror",e=>errors.push(e.message));
     page.setDefaultTimeout(13000);
     const btn=(name)=>page.getByRole("button",{name,exact:true});
@@ -77,7 +79,7 @@ try {
       await btn("Orders").click();
       if(width===1440) {
         await page.locator(".track h2").filter({hasText:/accepted/i}).waitFor({timeout:42000});
-        console.log("PASS streamed PLACED to ACCEPTED without refresh");
+        console.log("PASS PLACED to ACCEPTED without refresh. Fallback requests",trackingReads);
         await snap("tracking");
       }
       await btn("Cancel order").click();

@@ -107,13 +107,14 @@ async def events(order_id: str, request: Request, credentials=Depends(auth.beare
     initial = await run_in_threadpool(read)
 
     async def changes():
+        yield ": ready " + " " * 2048 + "\n\n"
         item, prior = initial, None
         while True:
             if item["status"] != prior:
                 prior = item["status"]
                 yield f"data: {json.dumps(item)}\n\n"
             else:
-                yield ": keepalive\n\n"
+                yield "event: heartbeat\ndata: {}\n\n"
             if prior in ("DELIVERED", "CANCELLED"):
                 break
             await asyncio.sleep(3)
