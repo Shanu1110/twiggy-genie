@@ -58,3 +58,9 @@ Groq, when configured, only receives the current request text for preference ext
 ## Web client and order events
 
 The server renders the public catalogue for the selected city. After authentication the client loads profile-filtered dishes through /api/search. Cart mutations refresh the cart from commerce responses and clear the previous approval controls. Chat consumes POST /api/chat/stream using fetch so the bearer stays in the header. Each active order has a separate authenticated GET /api/orders/{order_id}/events stream. It sends status changes every three seconds at most, with heartbeats between transitions. The server opens a short read transaction per check and exits on cancellation, delivery or session expiry. The Orders tab reads the user's most recent 30 orders.
+
+## Group and recommendation boundaries
+
+An invitation has one owner, a restaurant ID, a digest and a 30-minute expiry. The host must add a dish first. The link fragment stays out of the navigation URL sent to the server. The guest submits the capability in a POST body, never as a login bearer. The guest endpoint locks the owner row before rereading the invitation. It returns compatible menu items only, and can add one unit per request. It cannot edit quantities, read the delivery address or authorize checkout. As with host edits, adding an item increments the cart version and invalidates existing previews. Clearing the cart, changing profile, signing out, placing an order or revoking the invitation closes the link.
+
+The optional weather request sends a fixed city centroid and weather variables to Open-Meteo. It never sends a delivery pin, token, chat, or profile. The API caches conditions for 15 minutes. The browser filters existing eligible menu options by IST or weather. Suggestions do not create orders. Voice fills a draft only. The same consent router applies to typed and dictated messages.

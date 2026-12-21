@@ -47,6 +47,13 @@ Copy the token into Authorize in Swagger UI. Keep it private.
 
 For regular accounts POST /api/auth/signup with email, password (10–128 characters) and a nested profile matching the example. Login takes email and password at /api/auth/login. POST /api/auth/logout revokes the current token. GET or PUT /api/profile reads or replaces the complete profile. A change clears the active cart and preview. Supply lat and lng together for precise routing distances. Address text alone uses the approximate city centre.
 
+## Bonus walkthrough
+
+- **Hinglish.** Try “Bhai 300 ke andar kuch teekha veg manga do, moongfali nahi”, “do kar do”, “cart dikhao”, “haan ji” or “mera order kahan hai”. Common Roman Hindi phrases are normalized before the LangGraph router. A budget still limits the entire cart.
+- **Speech.** On localhost or HTTPS use a browser with speech recognition support. Press the microphone, review the transcript and press Send. Toggle the speaker to hear replies including the simulated delivery address. Browser speech services can send audio online. Use fictional delivery details. Typing remains available.
+- **Group ordering.** Add a dish, choose Create invite in the cart and copy the link to a separate browser. Guests choose a diet and exclusions, then add dishes from that restaurant. The host sees changes within about four seconds and must review again. Stop sharing revokes access. Replacing a link immediately disables the old one. The secret is only shown at creation, so create a replacement after a refresh. Guest exclusions filter their own additions only. The host profile applies to all dishes.
+- **Meal suggestions.** An empty cart after sign-in shows a breakfast, lunch, snack, dinner or late-night suggestion using Indian Standard Time and eligible menu items. Choose Use weather for city-level conditions from [Open-Meteo](https://open-meteo.com/). Rain or cold favours warm dishes. Heat favours lighter options. If data is unavailable, the time-based option stays visible.
+
 ## Connect an MCP client
 
 Start the API and obtain a private test token as above. Connect to `http://127.0.0.1:8231/mcp` using Streamable HTTP with the header `Authorization: Bearer <token>`. For a public server set MCP_PUBLIC_ORIGIN to its exact HTTPS origin and preserve the Host and Authorization headers through the proxy. See [MCP setup](docs/MCP_SETUP.md).
@@ -96,3 +103,5 @@ CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,00
 21 Dec 2026 — ChatGPT assisted with the LangGraph flow, Groq adapter, consent tests and offline evaluation. Initial runs exposed five catalogue conflicts. The agent now offers an explicit alternative when feasible. The original expected outcomes are unchanged.
 
 21 Dec 2026 — ChatGPT assisted with the responsive web interface, order status stream and Chrome integration tests. The first browser check matched the entire restaurant card and missed an existing restaurant. The revised selector targets its heading.
+
+21 Dec 2026 — ChatGPT assisted with add-only guest links, Roman Hindi normalization, browser speech, city weather, time-aware picks and tests. Voice API callbacks and weather responses are simulated in automated checks. The browser test uses separate guest and host sessions.

@@ -13,7 +13,7 @@ from pydantic import Field
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
-from . import auth
+from . import auth, hinglish
 from .database import conversations
 from .genie import build_graph
 
@@ -77,7 +77,10 @@ async def respond(request, message, token, emit):
                 return result.structuredContent
 
             try:
-                turn = await build_graph(tool).ainvoke({"text": message.strip(), "memory": memory})
+                normalized, hindi = hinglish.normalize(message.strip())
+                turn = await build_graph(tool).ainvoke({"text": normalized, "memory": memory})
+                if hindi:
+                    turn["reply"] = hinglish.localize(turn)
             except Rejected as error:
                 turn = {"kind": "blocked", "reply": {
                     "place_order": "That preview is invalid or expired. Review the cart before trying again.",

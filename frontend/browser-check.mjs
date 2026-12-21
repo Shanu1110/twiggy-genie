@@ -58,21 +58,54 @@ try {
         await btn("Start demo").click();
       }
       await btn("Profile").waitFor();
+      if(width===1440) {
+        await page.route("**/api/weather/*",route=>route.fulfill({json:{celsius:28,rain_mm:2}}));
+        await btn("Use weather").click();
+        await page.getByText(/Something warm/).waitFor();
+        await page.evaluate(()=>{
+          window.SpeechRecognition=class {
+            start(){this.onresult({results:[[{transcript:"Bhai veg dosa chahiye"}]]});this.onend()}
+            abort(){}
+          };
+          Object.defineProperty(window,"speechSynthesis",{value:{
+            speak:msg=>{window.testSpeech=msg.text},cancel:()=>{}
+          }});
+        });
+        await btn("Speak order").click();
+        assert.equal(await page.getByLabel("Message Genie").inputValue(),"Bhai veg dosa chahiye");
+        assert.equal(await page.locator(".mine").count(),0);
+        await page.getByLabel("Message Genie").fill("");
+        await btn("Read replies aloud").click();
+      }
       await btn("Explore").click();
       await page.getByLabel("Search menus").fill("Chaat Hub 1");
       await page.locator(".store h3").filter({hasText:/^Chaat Hub 1$/}).click();
       await btn("Add Mysore Masala Dosa").first().click();
       await page.locator(".qty b").filter({hasText:/^1$/}).waitFor();
-      await page.locator(".qty button").last().click();
+      if(width===1440) {
+        await btn("Create invite").click();
+        const guest=await browser.newPage();
+        guest.setDefaultTimeout(10000);
+        await guest.goto(await page.getByLabel("Invitation link").inputValue(),{waitUntil:"networkidle"});
+        await guest.getByRole("button",{name:"Show eligible dishes"}).click();
+        await guest.getByRole("button",{name:"Add Mysore Masala Dosa",exact:true}).first().click();
+        await guest.getByText(/Added Mysore Masala Dosa/).waitFor();
+        await guest.close();
+        console.log("PASS guest contribution via separate browser context");
+      } else await page.locator(".qty button").last().click();
       await page.getByText("₹686",{exact:true}).first().waitFor();
       await btn("Review order").click();
       await btn("Yes, place order").waitFor();
       await page.locator("details summary").filter({hasText:"tool calls"}).first().click();
       await page.getByText(/preview_order/).first().waitFor();
+      if(width===1440){
+        await page.waitForFunction(()=>window.testSpeech?.includes("686"));
+        console.log("PASS simulated speech input, spoken preview and rainy-day recommendation");
+      }
       await snap("preview");
       await btn("No, keep cart").click();
       await page.getByText(/No order placed/).waitFor();
-      await send("make it ten");
+      await send(width===390?"10 kar do":"make it ten");
       await btn("Yes, place order").click();
       await btn("Confirm again").click();
       await page.getByText(/Simulated order placed/).waitFor();

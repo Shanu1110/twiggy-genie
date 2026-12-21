@@ -101,3 +101,11 @@ conversations = Table(
     Column("lease", String, nullable=False),
     Column("busy_until", Integer, nullable=False),
 )
+
+invitations = Table(
+    "invitations", schema,
+    Column("user_id", ForeignKey("users.id"), primary_key=True),
+    Column("digest", String, nullable=False, unique=True),
+    Column("restaurant_id", ForeignKey("restaurants.id"), nullable=False),
+    Column("expires", Integer, nullable=False),
+)

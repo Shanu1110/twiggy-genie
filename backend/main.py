@@ -4,7 +4,7 @@ from fastapi import FastAPI, HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import auth, routes, chat
+from . import auth, routes, chat, bonus
 from .mcp_server import create_mcp
 from .database import connect, counts, dishes, restaurants
 
@@ -18,13 +18,14 @@ def create_app(engine=None):
         async with server.session_manager.run():
             yield
 
-    app = FastAPI(title="Twiggy Genie", version="0.4.0", lifespan=lifespan)
+    app = FastAPI(title="Twiggy Genie", version="0.6.0", lifespan=lifespan)
     app.add_route("/mcp", gateway, include_in_schema=False)
 
     app.state.db = db
     app.include_router(auth.router)
     app.include_router(routes.router)
     app.include_router(chat.router)
+    app.include_router(bonus.router)
 
     @app.get("/health")
     def health():

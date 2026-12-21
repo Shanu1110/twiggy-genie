@@ -217,3 +217,25 @@ aside>.basket{margin-top:0}
   .brand{font-size:18px}
   .prompts button{gap:8px}
 }
+
+.voice{display:flex;align-items:center}
+.voice button{color:var(--brand)}
+.voice button[aria-pressed=true]{background:var(--wash)}
+.voice small{position:absolute;right:5px;bottom:calc(100% - 16px);background:var(--ink);color:var(--bg);padding:8px 13px;border-radius:12px;max-width:95%;cursor:pointer}
+.picks{margin-top:16px;padding:15px 20px}
+.picks>.between:last-child{margin-top:8px}
+.picks .outline{flex:none}
+.picks a{color:var(--brand)}
+.group>small,.guest small{margin:8px 0}
+.group input{width:100%;padding:10px;background:var(--bg);border:1px solid var(--edge);border-radius:9px;margin-bottom:8px;font-size:14px}
+main.guest{display:block;width:min(820px,92%);margin:auto;padding-top:38px}
+.guest>*+*{margin-top:18px}
+.guest [role=status]{position:sticky;top:0;z-index:1;background:var(--wash);color:var(--ink);border-radius:10px}
+.guest [role=status]:not(:empty){padding:14px}
+@media(max-width:520px){
+  .composer form{gap:3px;padding-inline:8px}
+  .voice button{width:34px}
+  .picks{padding:14px}
+  .picks .between{flex-wrap:wrap}
+  .picks .link{font-size:13px}
+}

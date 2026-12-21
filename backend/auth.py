@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from .database import previews, sessions, users
+from .database import invitations, previews, sessions, users
 
 router = APIRouter(prefix="/api")
 hasher = PasswordHasher()
@@ -138,7 +138,8 @@ def account(request: Request, auth: HTTPAuthorizationCredentials | None = Depend
 
 @router.post("/auth/logout")
 def logout(ctx=Depends(account, scope="function")):
-    conn, _, key = ctx
+    conn, user, key = ctx
+    conn.execute(invitations.delete().where(invitations.c.user_id == user.id))
     conn.execute(sessions.delete().where(sessions.c.digest == key))
     return {"logged_out": True}
 
@@ -149,6 +150,8 @@ def profile(ctx=Depends(account, scope="function")):
 
 
 def change(conn, user, **values):
+    if "cart" in values and not values["cart"]:
+        conn.execute(invitations.delete().where(invitations.c.user_id == user.id))
     conn.execute(users.update().where(users.c.id == user.id).values(
         version=user.version + 1, **values))
     conn.execute(previews.delete().where(previews.c.user_id == user.id))

@@ -3,6 +3,7 @@
 import {useEffect,useRef,useState} from "react";
 import {ArrowUp,ArrowUpRight,Check,CircleUserRound,Clock3,Compass,Flame,History,Leaf,MapPin,MessageCircle,Moon,Settings2,ShoppingBag,Sparkles,Sun,X} from "lucide-react";
 import {api,request,events,diets,initialProfile,empty,Cart,Profile,Store,Order,Reply,Step} from "./client";
+import {Voice,Group,Picks} from "./bonus";
 import {Account,Mode} from "./profile";
 import {Basket,Explorer,Tracking} from "./panels";
 
@@ -12,7 +13,7 @@ const nav = {Genie:MessageCircle,Explore:Compass,Orders:History};
 const prompts = [
   ["Something spicy","Spicy vegetarian food under ₹300"],
   ["A lighter lunch","Get me a light Jain lunch"],
-  ["Quick delivery","Something vegetarian in 30 minutes"]
+  ["Try Hinglish","Veg khana 30 min mein chahiye"]
 ];
 const key="twiggy.session";
 const terminal=(o:Order)=>["CANCELLED","DELIVERED"].includes(o.status);
@@ -32,6 +33,7 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
   const [pending,setPending]=useState("");
   const [steps,setSteps]=useState<Step[]>([]);
   const [partial,setPartial]=useState("");
+  const [read,setRead]=useState(false);
   const [input,setInput]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -45,6 +47,7 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
     setMode(next);setError("");setDrawer(false);dialog.current?.showModal();
   }
   function reset() {
+    window.speechSynthesis?.cancel();setRead(false);
     sessionStorage.removeItem(key); setToken("");setProfile(initialProfile(city));
     setMessages([]);setOrders([]);setCart(empty);setStores(initial);setPending("");
     setTab("Genie");setSelected("");setDrawer(false);setInput("");dialog.current?.close();
@@ -167,6 +170,12 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
         if(name==="result") {
           complete=true;
           const r:Reply=value;
+          if(read && window.speechSynthesis && window.SpeechSynthesisUtterance){
+            const speech=new SpeechSynthesisUtterance(r.reply);
+            speech.lang="en-IN";
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.speak(speech);
+          }
           if(r.kind==="preview" || r.kind==="confirm_again") setPending(r.kind);
           if(r.cart) setCart(r.cart);
           if(r.order) {
@@ -222,6 +231,7 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
               <button className="coral" onClick={()=>ready?openTab("Explore"):modal("demo")}>{ready?"Explore menus":"Try a demo order"} <ArrowUpRight size={17}/></button>
               <div className="art" aria-hidden="true"><div className="orbit"/><div className="plate"><div className="rice"/><div className="curry"/><div className="dal"/><div className="roti"/><div className="chutney"/><div className="lime"/></div></div>
             </section>
+            {ready && !cart.items.length && <Picks key={profile.city} city={profile.city} stores={stores} busy={busy} add={change}/>}
             <h3>Try asking Genie</h3><div className="prompts">
               {prompts.map(([title,query],i)=>{const Icon=[Flame,Leaf,Clock3][i];return <button className={"panel tint"+i} key={title} onClick={()=>send(query)} disabled={busy}><span className="between"><Icon size={20}/><ArrowUpRight size={16}/></span><strong>{title}</strong><small>{query}</small></button>})}
             </div>
@@ -238,9 +248,10 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
             <div ref={bottom}/>
           </div>}
           <div className="composer"><form onSubmit={e=>{e.preventDefault();send(input)}}>
-            <input aria-label="Message Genie" placeholder="Ask Genie about food…" value={input} maxLength={800} onChange={e=>setInput(e.target.value)}/>
+            <input aria-label="Message Genie" placeholder="Ask Genie…" value={input} maxLength={800} onChange={e=>setInput(e.target.value)}/>
+            <Voice setInput={setInput} read={read} setRead={setRead} busy={busy}/>
             <button className="primary icon" aria-label="Send message" disabled={busy||!input.trim()}><ArrowUp/></button>
-          </form><small>Review your cart before confirming. No real payments.</small></div>
+          </form><small>Check dictated text before sending. Your browser may process audio online.</small></div>
         </>}
       </section>
       {drawer && <button className="scrim" aria-label="Dismiss cart" onClick={()=>setDrawer(false)}/>}
@@ -249,6 +260,9 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
         {drawer && notice}
         <Basket cart={cart} budget={profile.budget} busy={busy} change={change} ready={ready} pending={!!pending}
           open={()=>openTab("Explore")} review={()=>pending?openTab("Genie"):send("review cart")}/>
+        {ready && <Group key={token} token={token} cart={cart} busy={busy} onUpdate={next=>{
+          setCart(next);setPending("");setMessages(prev=>[...prev,{text:"Your cart changed. Review it again before confirming."}]);
+        }}/>}
         {latest && tab!=="Orders" && <Tracking order={latest} busy={busy} cancel={()=>cancel(latest)}/>}
         <button className="panel prefs" onClick={()=>modal(ready?"profile":"demo")}>
           <div className="between"><strong><Leaf size={17}/> Food preferences</strong><Settings2 size={16}/></div>
