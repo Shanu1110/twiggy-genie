@@ -15,8 +15,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from . import auth, checkout, commerce
-from .database import dishes, restaurants
-from .mcp_types import Cart, Menu, Order, Placement, Preview, SearchResults
+from .database import dishes, restaurants, orders
+from .mcp_types import Cart, Menu, Order, Placement, Preview, SearchResults, RecentOrder
 
 session_key = ContextVar("mcp_session_digest", default=None)
 DishId = Annotated[str, Field(pattern=r"^D[0-9]{4}$")]
@@ -106,16 +106,22 @@ def create_mcp(db):
         max_eta: Annotated[int, Field(gt=0)] | None = None,
         min_spice: Annotated[int, Field(ge=0, le=5)] = 0,
         exclude: list[auth.Allergen] | None = None,
+        include_items: bool = False,
+        quantity: Quantity = 1,
     ) -> SearchResults:
         """Find open restaurants in the profile city. Price is INR, ETA in minutes.
         Each minimum is independent. Verify the specific dish via get_menu.
         """
         def find(conn, user):
-            return commerce.search(conn, user.profile, cuisine, diet, max_price,
+            ceiling = user.profile["budget"] // quantity
+            if ceiling < 1:
+                return []
+            return commerce.search(conn, user.profile, cuisine, diet, min(ceiling, max_price or ceiling),
                                    min_rating, max_eta, min_spice, exclude or ())
         stores = await call(find)
         return SearchResults(restaurants=[
-            {**store, "min_price": min(d["price"] for d in store["items"]),
+            {**store, "matches": store["items"] if include_items else None,
+             "min_price": min(d["price"] for d in store["items"]),
              "eta_minutes": min(d["eta_minutes"] for d in store["items"]),
              "matching_dishes": len(store["items"])} for store in stores])
 
@@ -160,6 +166,28 @@ def create_mcp(db):
         Wait for another explicit yes before using the newly returned confirmation ID.
         """
         return Placement(**await call(checkout.place, confirmation_id, write=True))
+
+    @server.tool()
+    async def recent_order() -> RecentOrder:
+        """Return the caller's latest non-cancelled order for tracking or repeat requests."""
+        def latest(conn, user):
+            oid = conn.scalar(select(orders.c.id).where(
+                orders.c.user_id == user.id, orders.c.cancelled.is_(False)
+            ).order_by(orders.c.placed_at.desc(), orders.c.id.desc()).limit(1))
+            return checkout.track(conn, user, oid) if oid else None
+        return RecentOrder(order=await call(latest))
+
+    @server.tool()
+    async def replace_cart_item(old_dish_id: DishId, dish_id: DishId, quantity: Quantity) -> Cart:
+        """Atomically swap a single-item cart, preserving it if the replacement is invalid."""
+        def swap(conn, user):
+            if list(user.cart) != [old_dish_id]:
+                raise HTTPException(409, "Cart changed. Review items first")
+            cart = {dish_id: quantity}
+            result = commerce.summary(conn, user, cart)
+            auth.change(conn, user, cart=cart)
+            return result
+        return Cart(**await call(swap, write=True))
 
     @server.tool()
     async def track_order(order_id: str) -> Order:

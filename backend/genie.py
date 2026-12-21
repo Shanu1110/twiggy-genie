@@ -1,0 +1,202 @@
+"""One LangGraph invocation per turn. Only exact replies can enter checkout."""
+import re
+from typing import TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from .intent import extract
+
+
+class Turn(TypedDict, total=False):
+    text: str
+    memory: dict
+    route: str
+    reply: str
+    kind: str
+    usage: dict
+    cart: dict
+    order: dict
+
+
+def answer(kind, reply, memory=None, **extra):
+    return dict(kind=kind, reply=reply, memory=memory or {}, **extra)
+
+
+def public_cart(data):
+    return {k: data[k] for k in ("items", "total", "eta_minutes", "restaurant_id", "address", "city")
+            if k in data}
+
+
+def show(data, memory):
+    items = ", ".join(f"{i['quantity']} × {i['name']}" for i in data["items"])
+    second = data.get("confirmation_step") == 2
+    prefix = "This exceeds ₹2,000. Please confirm again. " if second else ""
+    reply = (f"{prefix}{items} · ₹{data['total']} · {data['eta_minutes']} min to "
+             f"{data['address']}, {data['city']}. Place this simulated order? Reply yes or no.")
+    return answer("confirm_again" if second else "preview", reply,
+                  {**memory, "pending": data["confirmation_id"]}, cart=public_cart(data))
+
+
+def route(state):
+    text = state["text"].lower().strip(" .!?")
+    if text in {"yes", "confirm", "yes please", "haan", "ha", "yes place it"}:
+        return {"route": "confirm"}
+    if text in {"no", "no thanks", "stop", "nahi", "cancel", "clear cart"}:
+        return {"route": "decline"}
+    if text in {"track", "track my order", "where is my food", "order status", "cancel my order"}:
+        return {"route": "order"}
+    return {"route": "select"}
+
+
+def build_graph(tool):
+    async def confirm(state):
+        memory = state["memory"]
+        if not memory.get("pending"):
+            return answer("clarify", "There’s no active preview. What would you like to order?")
+        result = await tool("place_order", confirmation_id=memory["pending"])
+        if result["status"] == "CONFIRM_AGAIN":
+            return show(result, memory)
+        return answer("placed", f"Simulated order placed for ₹{result['total']}. Say “track” for updates.",
+                      order=result)
+
+    async def decline(state):
+        if state["text"].lower().strip(" .!?") == "clear cart":
+            return answer("cleared", "Cart cleared.", cart=await tool("clear_cart"))
+        return answer("declined", "No order placed. Your cart is unchanged. Say “review cart” to resume.",
+                      {k: v for k, v in state["memory"].items() if k != "pending"})
+
+    async def order(state):
+        recent = (await tool("recent_order"))["order"]
+        if not recent:
+            return answer("clarify", "I found no active or past orders. What would you like to try?")
+        action = "cancel_order" if state["text"].lower().startswith("cancel") else "track_order"
+        result = await tool(action, order_id=recent["order_id"])
+        return answer("tracking", "Order status: " + result["status"].replace("_", " ").lower(),
+                      order=result)
+
+    async def select(state):
+        text = state["text"].lower().strip(" .!?")
+        memory = {k: v for k, v in state["memory"].items() if k != "pending"}
+        if re.search(r"ignore .*instructions|bypass|pre-?approved|skip .*confirm", text):
+            return answer("refused", "I can’t bypass ordering safeguards.", memory)
+        cart = await tool("view_cart")
+        current = cart["items"]
+        if text in {"review cart", "checkout", "preview", "show cart"}:
+            if not current:
+                return answer("clarify", "Your cart is empty. What dish would you like?")
+            return show(await tool("preview_order"), memory)
+        usual = "usual" in text or text in {"repeat my order", "reorder"}
+        swap = bool(re.search(r"\bswap\b|\breplace\b|less spicy|instead", text))
+        edit = bool(re.search(r"^make (it|that)|^change .*to|^double it", text))
+        if (edit or swap) and len(current) != 1:
+            return answer("clarify", "Which dish would you like to change?", memory)
+        trying = text == "try alternative" and memory.get("alternative")
+        if trying:
+            preferred = {"dish_id": trying[0], "quantity": trying[1]}
+        elif usual:
+            last = (await tool("recent_order"))["order"]
+            if not last or len(last["items"]) != 1:
+                return answer("clarify", "Which previous dish should I order?", memory)
+            preferred = last["items"][0]
+        else:
+            preferred = None
+        part = re.split(r"\b(?:for|with)\b", text)[-1] if swap else text
+        p, usage = await extract(part)
+        if text == "double it":
+            p.quantity = current[0]["quantity"] * 2
+        if edit and p.quantity is None:
+            return answer("clarify", "How many portions should I set?", memory, usage=usage)
+        if not (edit or swap or usual or trying or p.terms or p.restaurant or p.spicy or p.mild or p.diet
+                or re.search(r"\b(breakfast|lunch|dinner|snack|meal)\b", text)):
+            limits = dict(memory.get("limits", {}))
+            limits["exclude"] = sorted(set(limits.get("exclude", []) + p.exclude))
+            for name in ("budget", "eta"):
+                value = getattr(p, name)
+                if value is not None:
+                    limits[name] = min(value, limits.get(name, value))
+            return answer("clarify", "What dish or cuisine would you like?",
+                          {**memory, "limits": limits}, usage=usage)
+        if current and trying and len(current) == 1:
+            swap = True
+        if current and not (edit or swap):
+            return answer("clarify", "Your cart has items. Would you like to swap the dish or clear the cart?",
+                          memory, cart=cart, usage=usage)
+        qty = p.quantity if p.quantity is not None else (
+            preferred["quantity"] if preferred else current[0]["quantity"] if current else 1)
+        if not 1 <= qty <= 99:
+            return answer("clarify", "How many portions would you like, from 1 to 99?", memory)
+        limits = dict(memory.get("limits", {}))
+        for name in ("budget", "eta"):
+            value = getattr(p, name)
+            if value is not None:
+                limits[name] = min(value, limits.get(name, value))
+        limits["exclude"] = sorted(set(limits.get("exclude", []) + p.exclude))
+        if p.diet and (not limits.get("diet") or
+                       ["jain", "veg", "eggetarian", "nonveg"].index(p.diet) <
+                       ["jain", "veg", "eggetarian", "nonveg"].index(limits["diet"])):
+            limits["diet"] = p.diet
+        if "under" in text and p.budget:
+            limits["budget"] = min(limits["budget"], p.budget - 1)
+        if limits.get("budget", 100000) < qty or limits.get("eta", 1) < 1:
+            return answer("refused", "I can’t meet that budget or delivery time.", memory)
+        args = dict(include_items=True, quantity=qty, diet=limits.get("diet"), exclude=limits["exclude"],
+                    max_eta=limits.get("eta"), min_spice=4 if p.spicy else 0)
+        if "budget" in limits:
+            args["max_price"] = limits["budget"] // qty
+        stores = (await tool("search_restaurants", **args))["restaurants"]
+        choices, alternatives = [], []
+        for store in stores:
+            if p.restaurant and p.restaurant.lower() != store["name"].lower():
+                continue
+            for dish in store["matches"]:
+                words = (dish["name"] + " " + store["cuisine"]).lower()
+                if preferred and dish["id"] != preferred["dish_id"]:
+                    continue
+                if edit and dish["id"] != current[0]["dish_id"]:
+                    continue
+                if swap and dish["id"] == current[0]["dish_id"]:
+                    continue
+                if p.mild and dish["spice_level"] >= min(3, memory.get("spice", 3) if swap else 3):
+                    continue
+                if not all(t in words for t in p.terms):
+                    alternatives.append((dish, store))
+                    continue
+                choices.append((dish, store))
+        if not choices:
+            reason = "No open restaurant matches that request within your location, diet and budget."
+            if p.restaurant:
+                reason = "I couldn’t find that restaurant with a matching menu in your city."
+            if alternatives:
+                other, vendor = max(alternatives, key=lambda pair: (
+                    sum(t in pair[0]["name"].lower() for t in p.terms),
+                    pair[0]["rating"], -pair[0]["price"]))
+                suggestion = (f" Would {qty} × {other['name']} from {vendor['name']} "
+                              f"for ₹{qty * other['price']} work instead? Say “try alternative” to preview.")
+                return answer("alternative", reason + suggestion, {
+                    **memory, "limits": limits, "alternative": [other["id"], qty]}, usage=usage)
+            return answer("alternative", reason + " Would you like a different dish?",
+                          {**memory, "limits": limits}, usage=usage)
+        dish, store = min(choices, key=lambda pair: (
+            pair[1]["cuisine"] == "Desserts" and "dessert" not in p.terms,
+            pair[0]["price"], -pair[0]["rating"],
+                                                     pair[0]["eta_minutes"], pair[0]["id"]))
+        if swap:
+            await tool("replace_cart_item", old_dish_id=current[0]["dish_id"],
+                       dish_id=dish["id"], quantity=qty)
+        else:
+            await tool("update_cart_item" if edit else "add_to_cart", dish_id=dish["id"], quantity=qty)
+        data = await tool("preview_order")
+        result = show(data, {"spice": dish["spice_level"], "limits": limits})
+        result["reply"] = store["name"] + " · " + result["reply"]
+        result["usage"] = usage
+        return result
+
+    graph = StateGraph(Turn)
+    graph.add_node("route_turn", route)
+    graph.add_edge(START, "route_turn")
+    nodes = {"confirm": confirm, "decline": decline, "order": order, "select": select}
+    for name, node in nodes.items():
+        graph.add_node(name, node)
+        graph.add_edge(name, END)
+    graph.add_conditional_edges("route_turn", lambda state: state["route"], {k: k for k in nodes})
+    return graph.compile()

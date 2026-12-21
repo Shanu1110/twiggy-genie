@@ -27,6 +27,7 @@ class Restaurant(BaseModel):
     min_price: int
     eta_minutes: int
     matching_dishes: int
+    matches: list[Dish] | None = None
 
 
 class SearchResults(BaseModel):
@@ -77,3 +78,6 @@ class Order(Cart):
     status: Literal["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY",
                     "DELIVERED", "CANCELLED"]
     placed_at: int
+
+class RecentOrder(BaseModel):
+    order: Order | None

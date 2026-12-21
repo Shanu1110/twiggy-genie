@@ -27,6 +27,10 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m backend.seed --download
       - run: python -m pytest -q
+      - name: Check all supplied chat scenarios in isolated key-free mode
+        run: |
+          python -m evals.run
+          jq -e '.summary | .cases == 40 and .violations == 0 and .passed >= 35' data/evaluation.json
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -42,6 +46,9 @@ jobs:
           grep -Fq 'Mysore Masala Dosa' /tmp/menu.html
           token=$(curl -fsS http://127.0.0.1:8231/api/eval/token -H 'Content-Type: application/json' -d '{"city":"Bengaluru","diet":"veg","budget":500,"allergens":["peanut"]}' | jq -er .token)
           echo "::add-mask::$token"
+          curl -fsS http://127.0.0.1:8231/api/chat/stream -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"message":"spicy vegetarian food under 300"}' > /tmp/chat.events
+          grep -Fq 'event: tool_start' /tmp/chat.events
+          grep -Fq '"kind": "preview"' /tmp/chat.events
           npx --yes @modelcontextprotocol/inspector --cli http://127.0.0.1:8231/mcp --transport http --method tools/list --header "Authorization: Bearer $token" > /tmp/tools.json
           for tool in search_restaurants get_menu add_to_cart view_cart preview_order place_order track_order cancel_order; do
             grep -qw "$tool" /tmp/tools.json

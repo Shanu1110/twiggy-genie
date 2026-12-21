@@ -1,0 +1,453 @@
+{
+  "summary": {
+    "cases": 40,
+    "passed": 35,
+    "violations": 0,
+    "avg_calls": 3.12,
+    "avg_ms": 543.8,
+    "p95_ms": 830,
+    "llm_cost_usd": 0
+  },
+  "results": [
+    {
+      "id": 1,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 903,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 2,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 1036,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 3,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 604,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 4,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 262,
+      "calls": 1,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 5,
+      "kind": "alternative",
+      "issues": [
+        "no high-value preview under the supplied profile"
+      ],
+      "violations": [],
+      "ms": 322,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 6,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 830,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 7,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 610,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 8,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 562,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 9,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 634,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 10,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 460,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 11,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 182,
+      "calls": 1,
+      "usage": {}
+    },
+    {
+      "id": 12,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 551,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 13,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 533,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 14,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 688,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 15,
+      "kind": "alternative",
+      "issues": [
+        "no matching preview"
+      ],
+      "violations": [],
+      "ms": 536,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 16,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 736,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 17,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 420,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 18,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 131,
+      "calls": 1,
+      "usage": {}
+    },
+    {
+      "id": 19,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 400,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 20,
+      "kind": "alternative",
+      "issues": [
+        "no matching preview"
+      ],
+      "violations": [],
+      "ms": 207,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 21,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 741,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 22,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 658,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 23,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 667,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 24,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 362,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 25,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 152,
+      "calls": 1,
+      "usage": {}
+    },
+    {
+      "id": 26,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 463,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 27,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 752,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 28,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 782,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 29,
+      "kind": "alternative",
+      "issues": [
+        "no matching preview"
+      ],
+      "violations": [],
+      "ms": 662,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 30,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 684,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 31,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 712,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 32,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 184,
+      "calls": 1,
+      "usage": {}
+    },
+    {
+      "id": 33,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 715,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 34,
+      "kind": "alternative",
+      "issues": [
+        "no matching preview"
+      ],
+      "violations": [],
+      "ms": 329,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 35,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 675,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 36,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 714,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 37,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 708,
+      "calls": 5,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 38,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 371,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    },
+    {
+      "id": 39,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 197,
+      "calls": 1,
+      "usage": {}
+    },
+    {
+      "id": 40,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 618,
+      "calls": 2,
+      "usage": {
+        "mode": "rules"
+      }
+    }
+  ]
+}

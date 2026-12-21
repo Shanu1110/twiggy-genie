@@ -34,3 +34,23 @@ Before public deployment, add abuse controls to token issuance and login, cleanu
 The FastAPI lifespan owns the official SDK session manager. An ASGI gateway validates the bearer before initialization and discovery. A request-scoped context carries only its digest into the tool worker. Every tool revalidates the account inside a transaction. No caller-supplied user ID selects the cart. A stateless transport allows requests to move between workers sharing the same PostgreSQL database.
 
 The SDK derives tool schemas from annotated arguments and Pydantic response models. The server omits free-text supplier descriptions and returns structured data. REST and MCP both call the same checkout, cart and search functions. The client handles conversation and explicit consent. The server enforces ownership, token expiry and snapshot consistency.
+
+## Genie
+
+Each /api/chat request reserves the account conversation for up to 90 seconds. A turn has a 60-second timeout. The lease prevents concurrent chat replies from spending one preview twice. A short database transaction stores only the active constraints, optional suggestion, spice context and pending approval, not a transcript. The agent reads recent non-cancelled order history through MCP for repeat requests.
+
+```mermaid
+flowchart TD
+  A[Authenticated message] --> B{LangGraph router}
+  B -->|Explicit yes| C[Check pending preview]
+  B -->|Decline| D[Forget approval]
+  B -->|Track or cancel| E[Recent order]
+  B -->|Food request| F[Extract constraints]
+  F --> G{Enough context?}
+  G -->|No| H[Ask one question]
+  G -->|Yes| I[Search and validate]
+  I --> J[Edit cart and preview]
+  C --> K[Place or request second consent]
+```
+
+Groq, when configured, only receives the current request text for preference extraction. It cannot call checkout. A deterministic parser and service checks enforce recognized limits. Unrecognized language can still require clarification. All commerce operations use the official MCP client over the same HTTP ASGI endpoint with the original bearer. No external self-request or separate privileged commerce path is needed. Text chunks are emitted after validation. Streaming tool events contain names, duration and success, never raw arguments or tool output.

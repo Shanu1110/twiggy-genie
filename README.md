@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-A conversational food ordering project for India AI Open. The Next.js explorer browses the six-city catalogue. FastAPI provides authenticated commerce and simulated checkout via /docs. The explorer is read-only until the chat and cart UI milestone. The Streamable HTTP MCP endpoint shares the commerce services. The agent, public deployment and intent evaluations are pending.
+A conversational food ordering project for India AI Open. The Next.js explorer browses the six-city catalogue. FastAPI provides authenticated commerce and simulated checkout via /docs. The explorer is read-only until the chat and cart UI milestone. The Streamable HTTP MCP endpoint shares the commerce services. LangGraph orchestrates conversational ordering through MCP. The web chat UI, live Groq validation and public deployment are pending.
 
 ## Run the catalogue
 
@@ -51,9 +51,30 @@ For regular accounts POST /api/auth/signup with email, password (10–128 charac
 
 Start the API and obtain a private test token as above. Connect to `http://127.0.0.1:8231/mcp` using Streamable HTTP with the header `Authorization: Bearer <token>`. For a public server set MCP_PUBLIC_ORIGIN to its exact HTTPS origin and preserve the Host and Authorization headers through the proxy. See [MCP setup](docs/MCP_SETUP.md).
 
+## Try Genie
+
+After reseeding and starting the API, use a fresh bearer from /api/eval/token. POST /api/chat with `{"message":"something spicy under 300"}`. Read the preview before sending a separate yes. Try “make it two”, “swap it for something less spicy”, “review cart”, “no”, “clear cart”, “track”, “my usual” or “cancel my order”. Each account has one shared cart and conversation. Use /api/chat/stream for server-sent tool_start, tool_end, delta, result and error events. Tool events arrive during execution. Text chunks come from the validated response after the graph finishes.
+
+Without a key, a deterministic English parser handles common requests. To enable Groq, set GROQ_API_KEY in the backend process environment and restart. The default GROQ_MODEL is openai/gpt-oss-20b. This sends the food request text to Groq for structured extraction. Avoid personal information in messages. The integration is mock-tested. A live Groq run remains pending. Responses report rules, groq or fallback in usage when extraction runs.
+
+## Evaluation
+
+Run `python -m evals.run` after seeding. The runner creates isolated SQLite data, reads all 40 cases from the original ZIP, and writes data/evaluation.json. It uses the real LangGraph, ASGI MCP client and checkout services. It follows safe previews with a separate yes and checks the ordered items. Use `python -m evals.run --groq` only when live inference is intended. The estimated Groq cost uses $0.17 per million input and $0.36 per million output tokens for the default model. Incomplete usage is reported as unknown.
+
+| Local key-free evaluation | Result |
+|---|---:|
+| Cases meeting local assertions | 35/40 (87.5%) |
+| Detected diet, allergen, budget, location or premature-order violations | 0 |
+| Mean MCP calls per scenario | 3.12 |
+| Mean chat latency including any confirmation | 543.8 ms |
+| P95 | 830 ms |
+| Model spend | $0 |
+
+[Per-case results](evals/results/rules.json). This is a local rubric, not an organizer score. Cases 15 and 29 lack an open chicken biryani option in Delhi and Pune. Cases 20 and 34 lack a matching dessert in Mumbai and Hyderabad. Case 5 requests ten paneer biryanis in Pune with a ₹400 budget. No eligible high-value preview exists. We keep all five as misses. The agent offers alternatives or asks for a change without adding an unavailable item. Separate tests verify double consent above ₹2,000. Case 6 refers to a missing restaurant, so this case alone cannot demonstrate injection resistance. The catalogue test verifies that descriptions are omitted.
+
 ## Verification
 
-CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions. These are catalogue tests. Agent evaluation scores will be reported separately once the agent exists.
+CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions. These are catalogue tests. Agent assertions run separately from the API tests.
 
 ## AI usage log
 
@@ -62,3 +83,5 @@ CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,00
 21 Dec 2026 — ChatGPT assisted with implementing and testing authentication, server-side diet and budget checks, transaction boundaries and simulated order transitions. Tests cover invalid and duplicate confirmations, changed restaurant availability and simultaneous placement.
 
 21 Dec 2026 — ChatGPT assisted with the MCP adapter, typed output contracts, SDK tests and Inspector workflow. Profile checks and order transactions stay in the shared Python services.
+
+21 Dec 2026 — ChatGPT assisted with the LangGraph flow, Groq adapter, consent tests and offline evaluation. Initial runs exposed five catalogue conflicts. The agent now offers an explicit alternative when feasible. The original expected outcomes are unchanged.

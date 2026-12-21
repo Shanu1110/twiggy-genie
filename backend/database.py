@@ -93,3 +93,11 @@ orders = Table(
     Column("placed_at", Integer, nullable=False),
     Column("cancelled", Boolean, nullable=False, default=False),
 )
+
+conversations = Table(
+    "conversations", schema,
+    Column("user_id", ForeignKey("users.id"), primary_key=True),
+    Column("memory", JSON, nullable=False),
+    Column("lease", String, nullable=False),
+    Column("busy_until", Integer, nullable=False),
+)
