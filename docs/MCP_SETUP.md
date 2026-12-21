@@ -1,0 +1,34 @@
+# Twiggy MCP
+
+Start the API using the root README. In MCP Inspector choose Streamable HTTP and enter http://127.0.0.1:8231/mcp. Add an Authorization header with Bearer followed by the returned token. The Python client test is also an executable example.
+
+For example, in a local Bash terminal with jq and Node installed:
+
+```bash
+base=http://127.0.0.1:8231
+token=$(curl -fsS "$base/api/eval/token" -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' | jq -er .token)
+npx --yes @modelcontextprotocol/inspector --cli "$base/mcp" --transport http \
+  --method tools/list --header "Authorization: Bearer $token"
+unset token
+```
+
+Use a disposable account. Keep the token out of version control, screenshots and shared logs.
+
+| Tool | Inputs and behaviour |
+|---|---|
+| search_restaurants | Optional cuisine, diet, max_price, min_rating, max_eta, min_spice and exclude (allergen array). Uses the current city and profile. |
+| get_menu | restaurant_id such as R001. Returns profile-compatible items with independent price, spice and ETA fields. Reapply request-specific constraints when selecting. |
+| add_to_cart | dish_id such as D0001, optional quantity (default 1). Adds to any existing quantity. |
+| view_cart | No arguments. Check items, ETA and INR total. |
+| update_cart_item | dish_id and absolute quantity, from 1 to 99. |
+| remove_from_cart | dish_id |
+| clear_cart | No arguments. |
+| preview_order | No arguments. Show the returned summary and wait for consent. |
+| place_order | confirmation_id from the latest preview. CONFIRM_AGAIN needs another user approval and the new ID. Only PLACED indicates success. |
+| track_order | order_id from placement |
+| cancel_order | order_id while PLACED or ACCEPTED |
+
+The server validates confirmation IDs. An external assistant must collect genuine consent before calling place_order. Only one preview is active per account, even across clients. The transport is stateless. Reuse the same bearer for one user across requests.
+
+Run `python -m pytest tests/test_mcp.py -q` for in-process SDK checks. Set MCP_TEST_URL to the test server origin without /mcp for network checks. This creates fresh evaluation accounts, simulated orders and cancellations. The data must be the original test catalogue.

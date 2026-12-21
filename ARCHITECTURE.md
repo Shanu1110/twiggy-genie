@@ -28,3 +28,9 @@ One active preview per user binds a five-minute opaque ID to a version and check
 The simulator derives status from elapsed time since the persisted placement timestamp. Every 30 seconds the stage progresses through PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED. This accelerated demo clock is separate from delivery ETA. Cancellation is terminal and available only at the first two stages. No real payment or dispatch occurs.
 
 Before public deployment, add abuse controls to token issuance and login, cleanup for expired test accounts, HTTPS and log redaction.
+
+## Streamable HTTP
+
+The FastAPI lifespan owns the official SDK session manager. An ASGI gateway validates the bearer before initialization and discovery. A request-scoped context carries only its digest into the tool worker. Every tool revalidates the account inside a transaction. No caller-supplied user ID selects the cart. A stateless transport allows requests to move between workers sharing the same PostgreSQL database.
+
+The SDK derives tool schemas from annotated arguments and Pydantic response models. The server omits free-text supplier descriptions and returns structured data. REST and MCP both call the same checkout, cart and search functions. The client handles conversation and explicit consent. The server enforces ownership, token expiry and snapshot consistency.

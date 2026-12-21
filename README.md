@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-A conversational food ordering project for India AI Open. The Next.js explorer browses the six-city catalogue. FastAPI provides authenticated commerce and simulated checkout via /docs. The explorer is read-only until the chat and cart UI milestone. MCP, the agent, deployment and intent evaluations are pending.
+A conversational food ordering project for India AI Open. The Next.js explorer browses the six-city catalogue. FastAPI provides authenticated commerce and simulated checkout via /docs. The explorer is read-only until the chat and cart UI milestone. The Streamable HTTP MCP endpoint shares the commerce services. The agent, public deployment and intent evaluations are pending.
 
 ## Run the catalogue
 
@@ -47,6 +47,10 @@ Copy the token into Authorize in Swagger UI. Keep it private.
 
 For regular accounts POST /api/auth/signup with email, password (10–128 characters) and a nested profile matching the example. Login takes email and password at /api/auth/login. POST /api/auth/logout revokes the current token. GET or PUT /api/profile reads or replaces the complete profile. A change clears the active cart and preview. Supply lat and lng together for precise routing distances. Address text alone uses the approximate city centre.
 
+## Connect an MCP client
+
+Start the API and obtain a private test token as above. Connect to `http://127.0.0.1:8231/mcp` using Streamable HTTP with the header `Authorization: Bearer <token>`. For a public server set MCP_PUBLIC_ORIGIN to its exact HTTPS origin and preserve the Host and Authorization headers through the proxy. See [MCP setup](docs/MCP_SETUP.md).
+
 ## Verification
 
 CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions. These are catalogue tests. Agent evaluation scores will be reported separately once the agent exists.
@@ -56,3 +60,5 @@ CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,00
 21 Dec 2026 — ChatGPT assisted with reviewing the brief, auditing the archive, developing the catalogue API and UI, and writing tests. The initial spice constraint rejected valid records. The revised constraint preserves the 430 zero-spice records and the round-trip test checks every field. See [architecture](ARCHITECTURE.md).
 
 21 Dec 2026 — ChatGPT assisted with implementing and testing authentication, server-side diet and budget checks, transaction boundaries and simulated order transitions. Tests cover invalid and duplicate confirmations, changed restaurant availability and simultaneous placement.
+
+21 Dec 2026 — ChatGPT assisted with the MCP adapter, typed output contracts, SDK tests and Inspector workflow. Profile checks and order transactions stay in the shared Python services.

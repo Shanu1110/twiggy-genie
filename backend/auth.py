@@ -1,4 +1,5 @@
 """Opaque, revocable bearer sessions. Evaluation accounts have no login credentials."""
+from contextlib import contextmanager
 import hashlib
 import secrets
 import time
@@ -113,20 +114,26 @@ def login(body: Credentials, request: Request):
         return issue(conn, row.id)
 
 
-def account(request: Request, auth: HTTPAuthorizationCredentials | None = Depends(bearer)):
-    with request.app.state.db.begin() as conn:
-        if request.method != "GET" and conn.dialect.name == "sqlite":
+@contextmanager
+def transaction(db, key, write):
+    with db.begin() as conn:
+        if write and conn.dialect.name == "sqlite":
             conn.exec_driver_sql("BEGIN IMMEDIATE")
-        key = digest(auth.credentials) if auth else None
         query = select(users).join(sessions).where(
             sessions.c.digest == key, sessions.c.expires > int(time.time()))
-        if request.method != "GET":
+        if write:
             query = query.with_for_update()
         user = conn.execute(query).first()
         if user is None:
             raise HTTPException(401, "Missing, expired or revoked session",
                                 headers={"WWW-Authenticate": "Bearer"})
         yield conn, user, key
+
+
+def account(request: Request, auth: HTTPAuthorizationCredentials | None = Depends(bearer)):
+    key = digest(auth.credentials) if auth else None
+    with transaction(request.app.state.db, key, request.method != "GET") as ctx:
+        yield ctx
 
 
 @router.post("/auth/logout")
