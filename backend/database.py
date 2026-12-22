@@ -1,14 +1,18 @@
 import os
 
 from sqlalchemy import (
-    JSON, Boolean, CheckConstraint, Column, Float, ForeignKey, Integer,
-    MetaData, String, Table, create_engine, event, func, select,
+    JSON, BigInteger, Boolean, CheckConstraint, Column, Float, ForeignKey, Integer,
+    MetaData, String, Table, create_engine, event, func, inspect, select, text,
 )
 
 
 def connect(url=None):
-    db = create_engine(url or os.getenv("DATABASE_URL", "sqlite:///twiggy.db"),
-                       pool_pre_ping=True)
+    target = url or os.getenv("DATABASE_URL", "sqlite:///twiggy.db")
+    options = {"pool_pre_ping": True}
+    if target.startswith(("postgresql", "postgres")):
+        # Recycle idle connections for serverless PostgreSQL (e.g., Neon) and bound pool size.
+        options.update(pool_size=5, max_overflow=5, pool_recycle=300)
+    db = create_engine(target, **options)
     if db.dialect.name == "sqlite":
         @event.listens_for(db, "connect")
         def enable_fk(connection, _):
@@ -91,6 +95,7 @@ orders = Table(
     Column("user_id", ForeignKey("users.id"), index=True, nullable=False),
     Column("snapshot", JSON, nullable=False),
     Column("placed_at", Integer, nullable=False),
+    Column("placed_seq", BigInteger),
     Column("cancelled", Boolean, nullable=False, default=False),
 )
 
@@ -109,3 +114,28 @@ invitations = Table(
     Column("restaurant_id", ForeignKey("restaurants.id"), nullable=False),
     Column("expires", Integer, nullable=False),
 )
+
+schema_migrations = Table(
+    "schema_migrations", schema,
+    Column("version", Integer, primary_key=True),
+    Column("name", String, nullable=False),
+    Column("applied_at", Integer, nullable=False),
+)
+
+
+def migrate(engine):
+    """Idempotent versioned schema migration runner for SQLite and PostgreSQL."""
+    import time
+
+    with engine.begin() as conn:
+        schema.create_all(conn)
+        applied = set(conn.scalars(select(schema_migrations.c.version)).all())
+        if 1 not in applied:
+            conn.execute(schema_migrations.insert().values(
+                version=1, name="initial_schema", applied_at=int(time.time())))
+        if 2 not in applied:
+            cols = {c["name"] for c in inspect(conn).get_columns("orders")}
+            if "placed_seq" not in cols:
+                conn.execute(text("ALTER TABLE orders ADD COLUMN placed_seq BIGINT"))
+            conn.execute(schema_migrations.insert().values(
+                version=2, name="orders_placed_seq", applied_at=int(time.time())))

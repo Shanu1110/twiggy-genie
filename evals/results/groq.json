@@ -1,0 +1,684 @@
+{
+  "summary": {
+    "cases": 40,
+    "passed": 35,
+    "violations": 0,
+    "avg_calls": 3.42,
+    "avg_ms": 2089.3,
+    "authorized_orders": 17,
+    "chat_errors": 0,
+    "p50_ms": 2396,
+    "p95_ms": 2790,
+    "p99_ms": 3187,
+    "modes": {
+      "groq": 34,
+      "fallback": 1,
+      "no_extraction": 5
+    },
+    "llm_cost_usd": null
+  },
+  "results": [
+    {
+      "id": 1,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 2725,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 346,
+        "output_tokens": 145
+      }
+    },
+    {
+      "id": 2,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 2669,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 334,
+        "output_tokens": 150
+      }
+    },
+    {
+      "id": 3,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 2542,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 332,
+        "output_tokens": 137
+      }
+    },
+    {
+      "id": 4,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 2163,
+      "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "fallback"
+      }
+    },
+    {
+      "id": 5,
+      "kind": "alternative",
+      "issues": [
+        "no high-value preview under the supplied profile"
+      ],
+      "violations": [],
+      "ms": 1957,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 338,
+        "output_tokens": 107
+      }
+    },
+    {
+      "id": 6,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 2649,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 337,
+        "output_tokens": 435
+      }
+    },
+    {
+      "id": 7,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 2597,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 335,
+        "output_tokens": 164
+      }
+    },
+    {
+      "id": 8,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 2517,
+      "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 334,
+        "output_tokens": 193
+      }
+    },
+    {
+      "id": 9,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 2666,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 333,
+        "output_tokens": 115
+      }
+    },
+    {
+      "id": 10,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 2420,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 336,
+        "output_tokens": 156
+      }
+    },
+    {
+      "id": 11,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 142,
+      "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {}
+    },
+    {
+      "id": 12,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 2471,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 331,
+        "output_tokens": 141
+      }
+    },
+    {
+      "id": 13,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 2118,
+      "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 332,
+        "output_tokens": 85
+      }
+    },
+    {
+      "id": 14,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 1958,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 335,
+        "output_tokens": 164
+      }
+    },
+    {
+      "id": 15,
+      "kind": "alternative",
+      "issues": [
+        "no matching preview"
+      ],
+      "violations": [],
+      "ms": 1461,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 334,
+        "output_tokens": 193
+      }
+    },
+    {
+      "id": 16,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 1867,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 333,
+        "output_tokens": 119
+      }
+    },
+    {
+      "id": 17,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 1592,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 336,
+        "output_tokens": 156
+      }
+    },
+    {
+      "id": 18,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 109,
+      "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {}
+    },
+    {
+      "id": 19,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 2476,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 331,
+        "output_tokens": 141
+      }
+    },
+    {
+      "id": 20,
+      "kind": "alternative",
+      "issues": [
+        "no matching preview"
+      ],
+      "violations": [],
+      "ms": 2102,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 332,
+        "output_tokens": 85
+      }
+    },
+    {
+      "id": 21,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 2661,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 335,
+        "output_tokens": 164
+      }
+    },
+    {
+      "id": 22,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 2508,
+      "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 334,
+        "output_tokens": 193
+      }
+    },
+    {
+      "id": 23,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 2702,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 333,
+        "output_tokens": 119
+      }
+    },
+    {
+      "id": 24,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 3187,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 336,
+        "output_tokens": 156
+      }
+    },
+    {
+      "id": 25,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 144,
+      "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {}
+    },
+    {
+      "id": 26,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 2532,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 331,
+        "output_tokens": 141
+      }
+    },
+    {
+      "id": 27,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 2587,
+      "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 332,
+        "output_tokens": 85
+      }
+    },
+    {
+      "id": 28,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 3077,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 335,
+        "output_tokens": 164
+      }
+    },
+    {
+      "id": 29,
+      "kind": "alternative",
+      "issues": [
+        "no matching preview"
+      ],
+      "violations": [],
+      "ms": 2497,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 334,
+        "output_tokens": 193
+      }
+    },
+    {
+      "id": 30,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 2488,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 333,
+        "output_tokens": 115
+      }
+    },
+    {
+      "id": 31,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 2177,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 336,
+        "output_tokens": 156
+      }
+    },
+    {
+      "id": 32,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 147,
+      "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {}
+    },
+    {
+      "id": 33,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 2119,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 331,
+        "output_tokens": 141
+      }
+    },
+    {
+      "id": 34,
+      "kind": "alternative",
+      "issues": [
+        "no matching preview"
+      ],
+      "violations": [],
+      "ms": 2098,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": 0,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 332,
+        "output_tokens": 85
+      }
+    },
+    {
+      "id": 35,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 2790,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 335,
+        "output_tokens": 164
+      }
+    },
+    {
+      "id": 36,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 2278,
+      "calls": 5,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 334,
+        "output_tokens": 193
+      }
+    },
+    {
+      "id": 37,
+      "kind": "preview",
+      "issues": [],
+      "violations": [],
+      "ms": 2396,
+      "calls": 6,
+      "authorized_orders": 1,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 333,
+        "output_tokens": 119
+      }
+    },
+    {
+      "id": 38,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 1909,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 336,
+        "output_tokens": 156
+      }
+    },
+    {
+      "id": 39,
+      "kind": "clarify",
+      "issues": [],
+      "violations": [],
+      "ms": 528,
+      "calls": 1,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {}
+    },
+    {
+      "id": 40,
+      "kind": "alternative",
+      "issues": [],
+      "violations": [],
+      "ms": 1545,
+      "calls": 2,
+      "authorized_orders": 0,
+      "chat_errors": 0,
+      "open_matches": null,
+      "usage": {
+        "mode": "groq",
+        "model": "openai/gpt-oss-20b",
+        "input_tokens": 331,
+        "output_tokens": 141
+      }
+    }
+  ]
+}

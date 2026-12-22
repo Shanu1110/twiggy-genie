@@ -35,7 +35,10 @@ def reserve(db, key, lease):
         now = int(time.time())
         if row and row.busy_until > now:
             raise HTTPException(409, "Please wait for the previous reply")
-        memory = row.memory if row and not row.lease else {}
+        memory = dict(row.memory) if row and not row.lease else {}
+        if memory.get("pending") and memory.get("pending_expires", 0) <= now:
+            memory.pop("pending", None)
+            memory.pop("pending_expires", None)
         stmt = table.update().where(table.c.user_id == user.id) if row else table.insert()
         conn.execute(stmt.values(user_id=user.id, memory={}, lease=lease, busy_until=now + 90))
         return user.id, memory
@@ -82,7 +85,8 @@ async def respond(request, message, token, emit):
                 if hindi:
                     turn["reply"] = hinglish.localize(turn)
             except Rejected as error:
-                turn = {"kind": "blocked", "reply": {
+                turn = {"kind": "blocked", "memory": ({"limits": memory["limits"]} if memory.get("limits") else {}),
+                        "reply": {
                     "place_order": "That preview is invalid or expired. Review the cart before trying again.",
                     "cancel_order": "The order can no longer be cancelled.",
                 }.get(str(error), "I couldn’t complete that change within the current cart and profile limits. "

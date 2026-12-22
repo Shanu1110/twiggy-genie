@@ -1,7 +1,10 @@
 """Opaque, revocable bearer sessions. Evaluation accounts have no login credentials."""
+from collections import defaultdict, deque
 from contextlib import contextmanager
 import hashlib
+import os
 import secrets
+import threading
 import time
 from typing import Literal
 from uuid import uuid4
@@ -14,12 +17,58 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from .database import invitations, previews, sessions, users
+from .database import conversations, invitations, orders, previews, sessions, users
 
 router = APIRouter(prefix="/api")
 hasher = PasswordHasher()
 dummy = hasher.hash(secrets.token_urlsafe())
 bearer = HTTPBearer(auto_error=False)
+_rate_lock = threading.Lock()
+_hits = defaultdict(deque)
+_last_cleanup = 0.0
+
+
+def client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def check_rate_limit(request: Request, bucket: str, limit: int, window: int = 60):
+    now = time.monotonic()
+    key = (bucket, client_ip(request))
+    with _rate_lock:
+        q = _hits[key]
+        while q and now - q[0] >= window:
+            q.popleft()
+        if len(q) >= limit:
+            retry_after = max(1, int(window - (now - q[0])))
+            raise HTTPException(429, "Too many requests. Please retry shortly.",
+                                headers={"Retry-After": str(retry_after)})
+        q.append(now)
+
+
+def cleanup_expired(conn, now=None):
+    cutoff = int(time.time()) if now is None else now
+    removed_sessions = conn.execute(sessions.delete().where(sessions.c.expires <= cutoff)).rowcount
+    removed_previews = conn.execute(previews.delete().where(previews.c.expires <= cutoff)).rowcount
+    removed_invites = conn.execute(invitations.delete().where(invitations.c.expires <= cutoff)).rowcount
+    active_uids = select(sessions.c.user_id)
+    order_uids = select(orders.c.user_id)
+    stale_anon = select(users.c.id).where(
+        users.c.email.is_(None),
+        ~users.c.id.in_(active_uids),
+        ~users.c.id.in_(order_uids),
+    )
+    stale_ids = list(conn.scalars(stale_anon).all())
+    if stale_ids:
+        conn.execute(conversations.delete().where(conversations.c.user_id.in_(stale_ids)))
+        conn.execute(previews.delete().where(previews.c.user_id.in_(stale_ids)))
+        conn.execute(invitations.delete().where(invitations.c.user_id.in_(stale_ids)))
+        conn.execute(users.delete().where(users.c.id.in_(stale_ids)))
+    return {"sessions": removed_sessions, "previews": removed_previews,
+            "invitations": removed_invites, "anonymous_users": len(stale_ids)}
 CENTRES = {
     "Bengaluru": (12.968, 77.587), "Mumbai": (19.059, 72.878),
     "Delhi": (28.622, 77.215), "Chennai": (13.069, 80.275),
@@ -78,6 +127,7 @@ def issue(conn, uid, lifetime=86400):
 
 
 def create_user(db, profile, credentials=None):
+    global _last_cleanup
     uid = uuid4().hex
     values = {"id": uid, "profile": profile.model_dump()}
     if credentials:
@@ -85,6 +135,10 @@ def create_user(db, profile, credentials=None):
                       password_hash=hasher.hash(credentials.password))
     try:
         with db.begin() as conn:
+            now = time.monotonic()
+            if now - _last_cleanup >= 900:
+                _last_cleanup = now
+                cleanup_expired(conn)
             conn.execute(users.insert().values(**values))
             return issue(conn, uid, 86400 if credentials else 7200)
     except IntegrityError:
@@ -93,16 +147,19 @@ def create_user(db, profile, credentials=None):
 
 @router.post("/eval/token")
 def evaluate(profile: Profile, request: Request):
+    check_rate_limit(request, "eval_token", int(os.getenv("EVAL_RATE_LIMIT", "300")))
     return create_user(request.app.state.db, profile)
 
 
 @router.post("/auth/signup", status_code=201)
 def signup(body: Signup, request: Request):
+    check_rate_limit(request, "auth_signup", int(os.getenv("AUTH_RATE_LIMIT", "60")))
     return create_user(request.app.state.db, body.profile, body)
 
 
 @router.post("/auth/login")
 def login(body: Credentials, request: Request):
+    check_rate_limit(request, "auth_login", int(os.getenv("AUTH_RATE_LIMIT", "60")))
     with request.app.state.db.begin() as conn:
         row = conn.execute(select(users).where(users.c.email == body.email.lower())).first()
         try:

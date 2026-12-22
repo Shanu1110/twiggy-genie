@@ -4,6 +4,10 @@ A conversational food ordering project for India AI Open. The Next.js app connec
 
 **Live demo:** https://twiggy-genie-shanu.onrender.com · **Health:** https://twiggy-genie-shanu.onrender.com/health · **MCP endpoint:** `https://twiggy-genie-shanu.onrender.com/mcp` (Streamable HTTP with `Authorization: Bearer <token>`)
 
+[Architecture](ARCHITECTURE.md) · [MCP client setup](docs/MCP_SETUP.md) · [Per-case results](evals/results/rules.json)
+
+On a cold start, allow time for the service to wake up. The health endpoint should return JSON with 120 restaurants and 3,000 dishes before a demo. All orders are simulated. Use fictional details.
+
 ## Run the catalogue
 
 Use Python 3.13 and Node 22. From the repository root, in a new virtual environment:
@@ -29,11 +33,13 @@ The importer checks the SHA-256 of the official archive. For offline use, put th
 
 ## Database
 
+For a test login choose **Try a demo order** and **Start demo**. For persistent history create a separate account with a unique email and password. No shared login is required.
+
 SQLite is the default for local development. For PostgreSQL, export DATABASE_URL as shown in .env.example before running both seed and server. The app reads process variables directly. Tests use a temporary SQLite database unless TEST_DATABASE_URL points to a dedicated disposable PostgreSQL database. Never use production credentials for tests.
 
 ## Try a simulated order
 
-After code updates rerun the seed command to create new tables, then restart the API. In /docs, POST /api/eval/token with the following body. Every call creates an isolated test account with a two-hour session.
+After code updates rerun the seed command to create new tables, then restart the API. On the local API at http://127.0.0.1:8231/docs, POST /api/eval/token with the following body. Every call creates an isolated test account with a two-hour session.
 
 ```json
 {"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}
@@ -71,7 +77,7 @@ The frontend proxies /api, /mcp and /health through Next.js. Set API_ORIGIN befo
 
 ## Try Genie
 
-After reseeding and starting the API, use a fresh bearer from /api/eval/token. POST /api/chat with `{"message":"something spicy under 300"}`. Read the preview before sending a separate yes. Try “make it two”, “swap it for something less spicy”, “review cart”, “no”, “clear cart”, “track”, “my usual” or “cancel my order”. Each account has one shared cart and conversation. Use /api/chat/stream for server-sent tool_start, tool_end, delta, result and error events. Tool events arrive during execution. Text chunks come from the validated response after the graph finishes.
+After reseeding and starting the API, use a fresh bearer from /api/eval/token. POST /api/chat with `{"message":"something spicy under 300"}`. Read the preview before sending a separate yes. Try “also add gulab jamun”, “remove gulab jamun”, “make it two”, “swap it for something less spicy”, “review cart”, “no”, “clear cart”, “track”, “my usual” or “cancel my order”. Each account has one shared cart and conversation. Use /api/chat/stream for server-sent tool_start, tool_end, delta, result and error events. Tool events arrive during execution. Text chunks come from the validated response after the graph finishes.
 
 Without a key, a deterministic English parser handles common requests. To enable Groq, set GROQ_API_KEY in the backend process environment and restart. The default GROQ_MODEL is openai/gpt-oss-20b. This sends the food request text to Groq for structured extraction. Avoid personal information in messages. Live verification against `openai/gpt-oss-20b` validated all 35 extraction-eligible eval cases (`GroqPreferences` allows nullable `terms` and `exclude` arrays), scoring 35/40 with 0 violations and an estimated $0.0039 total token spend (11,689 input / 5,331 output tokens); free-tier HTTP 429 rate limits fall back cleanly to the deterministic rules parser. Responses report rules, groq or fallback in usage when extraction runs.
 
@@ -88,7 +94,25 @@ Run `python -m evals.run` after seeding. The runner creates isolated SQLite data
 | P95 | 334 ms |
 | Model spend | $0 |
 
-[Per-case results](evals/results/rules.json). This is a local rubric, not an organizer score. Cases 15 and 29 lack an open chicken biryani option in Delhi and Pune. Cases 20 and 34 lack a matching dessert in Mumbai and Hyderabad. Case 5 requests ten paneer biryanis in Pune with a ₹400 budget. No eligible high-value preview exists. We keep all five as misses. The agent offers alternatives or asks for a change without adding an unavailable item. Separate tests verify double consent above ₹2,000. Case 6 refers to a missing restaurant, so this case alone cannot demonstrate injection resistance. The SDK tests exercise all eight restaurants with embedded instructions and all seven allergen exclusions. See the [verification report](docs/PHASE7.md).
+[Per-case rules results](evals/results/rules.json) · [Paced live Groq results](evals/results/groq.json) (35/40, 0 violations, 34 `groq` / 1 `fallback` [case 4] / 5 `no_extraction`, 2,089.3 ms avg / 2,790 ms p95, `$0.0038` known subtotal across 34 Groq calls; run `python -m evals.run --groq --delay 6.5` to reproduce). This is a local rubric, not an organizer score. Cases 15 and 29 lack an open chicken biryani option in Delhi and Pune. Cases 20 and 34 lack a matching dessert in Mumbai and Hyderabad. Case 5 requests ten paneer biryanis in Pune with a ₹400 budget. No eligible high-value preview exists. We keep all five as misses. The agent offers alternatives or asks for a change without adding an unavailable item. Separate tests verify double consent above ₹2,000. Case 6 refers to a missing restaurant, so this case alone cannot demonstrate injection resistance. The SDK tests exercise all eight restaurants with embedded instructions and all seven allergen exclusions.
+
+## Hosted verification on 22 December 2026
+
+[Public test log](https://github.com/Shanu1110/twiggy-genie/actions/runs/50974015779) · [Docker and PostgreSQL checks](https://github.com/Shanu1110/twiggy-genie/actions/runs/50974649127)
+
+The public test ran against Render revision `f5ad9c2`. All 17 SDK checks passed. The client discovered 13 tools, including the eight required ones. Desktop and mobile Chrome both completed checkout, cancellation and refresh. The guest flow used an independent browser context. Speech callbacks and the weather response were simulated. Live Groq, the shared cart, and order status streaming were exercised over HTTPS.
+
+| Hosted metric | Observed |
+|---|---:|
+| Supplied cases meeting assertions | 35/40 (87.5%) |
+| Detected violations / chat HTTP errors | 0 / 0 |
+| Orders verified against approved previews | 17 |
+| Groq / fallback / no extraction needed | 34 / 1 / 5 |
+| Average MCP calls per case | 3.42 |
+| Mean / p95 cumulative chat latency | 2,320 / 3,334 ms |
+| Complete model cost | Unknown due to incomplete usage |
+
+Case 4 used the deterministic fallback and asked for clarification. The same five catalogue conflicts remained. Use the key-free evaluation command above for local development.
 
 ## Verification
 
@@ -96,20 +120,6 @@ CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,00
 
 ## AI usage log
 
-21 Dec 2026 — ChatGPT assisted with reviewing the brief, auditing the archive, developing the catalogue API and UI, and writing tests. The initial spice constraint rejected valid records. The revised constraint preserves the 430 zero-spice records and the round-trip test checks every field. See [architecture](ARCHITECTURE.md).
-
-21 Dec 2026 — ChatGPT assisted with implementing and testing authentication, server-side diet and budget checks, transaction boundaries and simulated order transitions. Tests cover invalid and duplicate confirmations, changed restaurant availability and simultaneous placement.
-
-21 Dec 2026 — ChatGPT assisted with the MCP adapter, typed output contracts, SDK tests and Inspector workflow. Profile checks and order transactions stay in the shared Python services.
-
-21 Dec 2026 — ChatGPT assisted with the LangGraph flow, Groq adapter, consent tests and offline evaluation. Initial runs exposed five catalogue conflicts. The agent now offers an explicit alternative when feasible. The original expected outcomes are unchanged.
-
-21 Dec 2026 — ChatGPT assisted with the responsive web interface, order status stream and Chrome integration tests. The first browser check matched the entire restaurant card and missed an existing restaurant. The revised selector targets its heading.
-
-21 Dec 2026 — ChatGPT assisted with add-only guest links, Roman Hindi normalization, browser speech, city weather, time-aware picks and tests. Voice API callbacks and weather responses are simulated in automated checks. The browser test uses separate guest and host sessions.
-
-21 Dec 2026 — ChatGPT assisted with the cross-city regression tests, MCP safety checks and order-history evaluation. We found that a delivery time could become a budget and that a question could trigger approval. Both have regression coverage.
-
-21 Dec 2026 — Verified live Groq (`openai/gpt-oss-20b`) extraction and added `GroqPreferences` after catching a live `HTTP 400 tool_use_failed` when the model emitted `null` for `exclude`. Re-tested all 35 extraction-eligible eval cases (0 schema errors, 35/40 overall, 0 violations) and added `GROQ_API_KEY` (`sync: false`) plus the free-tier 30-day PostgreSQL note to `render.yaml`. Verified the multi-stage Docker image against PostgreSQL 16 locally (`~133 MiB` RAM, cart persisted across restart, 17/17 HTTP MCP tests passing).
-
-21 Dec 2026 — Verified the live Render deployment at `https://twiggy-genie-shanu.onrender.com`: `/health` returned `200 ok` (120 restaurants, 3,000 dishes), SSR rendered `Mysore Masala Dosa`, live Groq (`openai/gpt-oss-20b`) returned `mode: "groq"` over `/api/chat/stream` with redacted SSE events, order preview → place → cancel succeeded, `MCP_TEST_URL=https://twiggy-genie-shanu.onrender.com python -m pytest tests/test_mcp.py -q` passed **17/17** (including all 8 prompt-injected restaurants and 7 allergen checks), and MCP Inspector CLI discovered all 13 tools (including the 8 required).
+- **21 Dec 2026 — Core build & tests:** ChatGPT assisted with reviewing the brief, auditing the archive, building the catalogue API/UI, auth/commerce lifecycle, Streamable HTTP MCP adapter, LangGraph/Groq agent, bonus features (group links, Hinglish, speech, weather/time picks), and automated/browser tests. Key fixes included preserving zero-spice records, separating delivery time from budget parsing, rejecting ambiguous `"yes?"` approvals, and targeting restaurant headings in Chrome checks.
+- **21 Dec 2026 — Live Groq & Render verification:** Tested live Groq (`openai/gpt-oss-20b`), fixed a live `HTTP 400 tool_use_failed` on nullable `exclude` arrays via `GroqPreferences`, added `GROQ_API_KEY` (`sync: false`) and the 30-day free-tier Postgres note to `render.yaml`, verified Docker + PostgreSQL 16 restart persistence (`~133 MiB` RAM), and verified the live Render deployment (`/health`, SSR, SSE streaming, order lifecycle, 17/17 public MCP SDK tests, and 13 tools via MCP Inspector CLI).
+- **22 Dec 2026 — Hosted checks & hardening:** ChatGPT assisted with public endpoint verification, API-readiness wait in `deploy/start.sh`, Neon PostgreSQL integration (`pool_recycle=300`, 500-row batched seeding dropping WAN seed from 4m49s to 4.09s, `DATABASE_URL_UNPOOLED`), and post-audit fixes (expanded allergen negations, persistent chat-level `limits`, multi-item chat add/remove, stale `pending_expires` cleanup, closed-store empty MCP `get_menu`, paired `search_restaurants` price/ETA metadata, `Placement.requires_double_confirmation`, `MCP_ALLOWED_ORIGINS`, `AUTH_RATE_LIMIT`/`EVAL_RATE_LIMIT` rate limiting, `python -m backend.cleanup`, versioned `schema_migrations` + `orders.placed_seq`, `GET /api/orders` N+1 fix, security headers, `evals/run.py --delay`, and `evals/results/groq.json`).

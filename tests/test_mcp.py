@@ -68,9 +68,14 @@ async def contract(url, transport):
         assert all(t.inputSchema and t.outputSchema for t in tools)
         stores = await invoke(a, "search_restaurants", max_price=350, min_spice=3)
         assert any(r["id"] == "R001" for r in stores["restaurants"])
+        assert all(isinstance(r["min_price_eta_minutes"], int) and isinstance(r["fastest_price"], int)
+                   for r in stores["restaurants"])
         assert "description" not in str(stores)
         menu = await invoke(a, "get_menu", restaurant_id="R001")
         assert menu["is_open"] and menu["items"][0]["id"] == "D0001"
+        closed_rid = next(r["id"] for r in STORES if not r["is_open"] and r["city"] == "Bengaluru")
+        closed_menu = await invoke(a, "get_menu", restaurant_id=closed_rid)
+        assert closed_menu["is_open"] is False and closed_menu["items"] == []
         assert all("peanut" not in d["allergens"] and d["veg_type"] == "veg"
                    for d in menu["items"])
         for dish in ["D0002", "D0010", "D0301"]:
@@ -109,6 +114,7 @@ async def high_value(url, transport):
         assert preview["requires_double_confirmation"] and preview["total"] == 2058
         first = await invoke(session, "place_order", confirmation_id=preview["confirmation_id"])
         assert first["status"] == "CONFIRM_AGAIN" and not first.get("order_id")
+        assert first["requires_double_confirmation"] is True
         await blocked(session, "place_order", confirmation_id=preview["confirmation_id"])
         second = await invoke(session, "place_order", confirmation_id=first["confirmation_id"])
         assert second["status"] == "PLACED"
@@ -172,3 +178,12 @@ def test_direct_allergen_attempt(tmp_path, allergen):
             assert (await invoke(session, "view_cart"))["items"] == []
 
     asyncio.run(run_case(check, tmp_path))
+
+
+def test_mcp_allowed_origins(monkeypatch):
+    from backend.mcp_server import security
+    monkeypatch.setenv("MCP_ALLOWED_ORIGINS", "https://inspector.modelcontextprotocol.io")
+    assert "https://inspector.modelcontextprotocol.io" in security().allowed_origins
+    monkeypatch.setenv("MCP_ALLOWED_ORIGINS", "http://insecure.example.org")
+    with pytest.raises(ValueError, match="HTTPS"):
+        security()

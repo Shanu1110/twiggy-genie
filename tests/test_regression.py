@@ -169,3 +169,46 @@ def test_parallel_accounts(api):
         return order["order_id"]
     with ThreadPoolExecutor(8) as pool:
         assert len(set(pool.map(checkout,enumerate(sessions)))) == 8
+
+
+@pytest.mark.parametrize("message,expected", [
+    ("anything except prawns", ["shellfish"]),
+    ("minus peanuts", ["peanut"]),
+    ("hold the dairy", ["dairy"]),
+    ("skip eggs", ["egg"]),
+    ("never eat shellfish", ["shellfish"]),
+])
+def test_extra_allergen_negations(message, expected):
+    assert sorted(parse(message).exclude) == sorted(expected)
+
+
+def test_plurals_and_catalogue_words():
+    assert parse("two dosas under 300").terms == ["dosa"]
+    assert parse("veg thali").terms == ["thali"]
+    assert "hyderabadi" in parse("hyderabadi biryani").terms
+    assert parse("veg food under ₹1").budget == 0
+
+
+def test_limits_persist_across_clear_cart(api):
+    h = user(api, diet="nonveg")
+    say(api, h, "no peanuts")
+    assert add(api, h, "D0010").is_success
+    assert say(api, h, "review cart")["kind"] == "refused"
+    assert say(api, h, "clear cart")["kind"] == "cleared"
+    assert add(api, h, "D0010").is_success
+    assert say(api, h, "review cart")["kind"] == "refused"
+
+
+def test_bare_cancel_and_comma_consent(api):
+    h = user(api)
+    assert add(api, h, "D0001").is_success
+    assert say(api, h, "cancel")["kind"] == "clarify"
+    assert say(api, h, "review cart")["kind"] == "preview"
+    assert say(api, h, "yes, place it")["kind"] == "placed"
+    assert len(api.get("/api/orders", headers=h).json()) == 1
+
+
+def test_security_headers(api):
+    res = api.get("/health")
+    assert res.headers["x-content-type-options"] == "nosniff"
+    assert res.headers["referrer-policy"] == "no-referrer"

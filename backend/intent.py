@@ -33,14 +33,20 @@ ALLERGIES = {"peanut": r"peanuts?|groundnuts?", "tree_nut": r"tree[ _-]?nuts?|ca
              "gluten": "gluten|wheat", "shellfish": "shellfish|prawns?|shrimp|crab"}
 FOODS = set("""aloo paratha bhel puri butter chicken chettinad kathi roll chilli paneer chocolate
 brownie chole bhature crab masala dabeli dal makhani egg biryani fried rice fish fry fruit custard
-grilled bowl gulab jamun idli sambar jeera kadai kung pao lemon dosa vada millet khichdi mutton
-mysore tikka salad pani pav bhaji peanut chikki prawn curry quinoa rasmalai rava upma rogan josh
-schezwan sprouts chaat dum hakka noodles manchurian chinese south north indian dessert seafood
-healthy street""".split())
+grilled bowl gulab jamun hyderabadi idli sambar jeera kadai kung pao lemon dosa medu vada millet
+khichdi mutton mysore tikka salad pani pav bhaji peanut chikki prawn curry quinoa rasmalai rava
+upma rogan josh schezwan sprouts chaat dum hakka noodles manchurian chinese south north indian
+dessert seafood healthy street thali""".split())
+PLURALS = (("biryanis", "biryani"), ("desserts", "dessert"), ("dosas", "dosa"),
+           ("parathas", "paratha"), ("idlis", "idli"), ("vadas", "vada"),
+           ("bowls", "bowl"), ("rolls", "roll"), ("salads", "salad"),
+           ("thalis", "thali"), ("chikkis", "chikki"), ("curries", "curry"))
 
 
 def parse(text):
-    t = text.lower().replace(",", "").replace("biryanis", "biryani").replace("desserts", "dessert")
+    t = text.lower().replace(",", "")
+    for plural, singular in PLURALS:
+        t = re.sub(rf"\b{plural}\b", singular, t)
     p = Preferences()
     if re.search(r"\bjain\b", t):
         p.diet = "jain"
@@ -49,11 +55,12 @@ def parse(text):
     elif re.search(r"\bveg(etarian)?\b", re.sub(r"non[- ]?veg(etarian)?", "", t)):
         p.diet = "veg"
     for label, pattern in ALLERGIES.items():
-        neg = rf"(?:no|avoid|without|allerg\w*(?: to)?|exclude|free of)\s+(?:\w+\s+){{0,3}}(?:{pattern})\b|\b(?:{pattern})[ -](?:free|allergy|nahi)"
+        neg = (rf"(?:no|avoid|without|except|minus|skip|hold(?: the)?|never eat|allerg\w*(?: to)?|"
+               rf"exclude|free of)\s+(?:\w+\s+){{0,3}}(?:{pattern})\b|\b(?:{pattern})[ -](?:free|allergy|nahi)")
         if re.search(neg, t):
             p.exclude.append(label)
             t = re.sub(rf"\b(?:{pattern})\b", "", t)
-    if re.search(r"\b(?:no|without|avoid) nuts\b|nut[- ]free", t):
+    if re.search(r"\b(?:no|without|avoid|except|minus|skip) nuts\b|nut[- ]free", t):
         p.exclude = list(set(p.exclude + ["peanut", "tree_nut"]))
     # Remove time and money spans before looking for a portion count.
     times = re.findall(r"\b(\d+)\s*min(?:ute)?s?\b", t)
@@ -67,7 +74,7 @@ def parse(text):
     for match in re.finditer(money, amounts):
         amount = int(match["amount"] or match["suffix"])
         if match["qual"] in ("under", "below", "less than"):
-            amount -= 1
+            amount = max(0, amount - 1)
         caps.append(amount)
     if caps:
         p.budget = min(caps)

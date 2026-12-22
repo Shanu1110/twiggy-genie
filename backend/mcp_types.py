@@ -26,6 +26,8 @@ class Restaurant(BaseModel):
     rating: float
     min_price: int
     eta_minutes: int
+    min_price_eta_minutes: int | None = None
+    fastest_price: int | None = None
     matching_dishes: int
     matches: list[Dish] | None = None
 
@@ -70,6 +72,7 @@ class Placement(Cart):
     order_id: str | None = None
     confirmation_id: str | None = None
     expires_at: int | None = None
+    requires_double_confirmation: bool | None = None
     confirmation_step: int | None = None
 
 

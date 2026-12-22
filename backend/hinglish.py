@@ -22,7 +22,7 @@ def normalize(text):
     hindi = bool(re.search(r"\b(bhai|chahiye|manga|mangao|andar|teekha|tikha|bina|nahi|nahin|"
                            r"kuch|dikhao|nashta|khana|mein|rupaye|bhejo|shakahari|mujhe|lao|"
                            r"moongfali|mirchi|batao|dedo|karo|wala|ek|teen|chaar)\b", t))
-    if not hindi and not re.match(r"^do (?:dosa|masala|paneer|biryani|idli|veg|chicken)\b", t):
+    if not hindi and not re.match(r"^do (?:dosa|masala|paneer|biryani|idli|veg|chicken|paratha|vada|chole|roll|bowl|salad|thali)\b", t):
         return text, False
     t = re.sub(r"(?:₹\s*)?(\d+)\s*(?:rupaye|rupees|rs)?\s*(?:ke andar|se kam|tak)", r"under \1", t)
     t = re.sub(r"\b(moongfali|mungfali)\b", "peanut", t)

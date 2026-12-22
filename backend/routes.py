@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
@@ -91,9 +92,13 @@ def cancel(order_id: str, ctx=Depends(account, scope="function")):
 @router.get("/orders")
 def history(ctx=Depends(account, scope="function")):
     conn, user, _ = ctx
+    now = int(time.time())
     rows = conn.execute(select(orders).where(orders.c.user_id == user.id)
-                        .order_by(orders.c.placed_at.desc(), orders.c.id.desc()).limit(30))
-    return [checkout.track(conn, user, row.id) for row in rows.all()]
+                        .order_by(orders.c.placed_at.desc(),
+                                  orders.c.placed_seq.desc().nullslast(),
+                                  orders.c.id.desc()).limit(30))
+    return [{"order_id": row.id, "status": checkout.status(row, now),
+             "placed_at": row.placed_at, **row.snapshot} for row in rows.all()]
 
 
 @router.get("/orders/{order_id}/events")

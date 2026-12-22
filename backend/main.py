@@ -18,8 +18,15 @@ def create_app(engine=None):
         async with server.session_manager.run():
             yield
 
-    app = FastAPI(title="Twiggy Genie", version="0.6.0", lifespan=lifespan)
+    app = FastAPI(title="Twiggy Genie", version="1.0.0", lifespan=lifespan)
     app.add_route("/mcp", gateway, include_in_schema=False)
+
+    @app.middleware("http")
+    async def security_headers(request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
 
     app.state.db = db
     app.include_router(auth.router)
