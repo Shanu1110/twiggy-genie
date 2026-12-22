@@ -120,22 +120,6 @@ CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,00
 
 ## AI usage log
 
-21 Dec 2026 — ChatGPT assisted with reviewing the brief, auditing the archive, developing the catalogue API and UI, and writing tests. The initial spice constraint rejected valid records. The revised constraint preserves the 430 zero-spice records and the round-trip test checks every field. See [architecture](ARCHITECTURE.md).
-
-21 Dec 2026 — ChatGPT assisted with implementing and testing authentication, server-side diet and budget checks, transaction boundaries and simulated order transitions. Tests cover invalid and duplicate confirmations, changed restaurant availability and simultaneous placement.
-
-21 Dec 2026 — ChatGPT assisted with the MCP adapter, typed output contracts, SDK tests and Inspector workflow. Profile checks and order transactions stay in the shared Python services.
-
-21 Dec 2026 — ChatGPT assisted with the LangGraph flow, Groq adapter, consent tests and offline evaluation. Initial runs exposed five catalogue conflicts. The agent now offers an explicit alternative when feasible. The original expected outcomes are unchanged.
-
-21 Dec 2026 — ChatGPT assisted with the responsive web interface, order status stream and Chrome integration tests. The first browser check matched the entire restaurant card and missed an existing restaurant. The revised selector targets its heading.
-
-21 Dec 2026 — ChatGPT assisted with add-only guest links, Roman Hindi normalization, browser speech, city weather, time-aware picks and tests. Voice API callbacks and weather responses are simulated in automated checks. The browser test uses separate guest and host sessions.
-
-21 Dec 2026 — ChatGPT assisted with the cross-city regression tests, MCP safety checks and order-history evaluation. We found that a delivery time could become a budget and that a question could trigger approval. Both have regression coverage.
-
-21 Dec 2026 — Verified live Groq (`openai/gpt-oss-20b`) extraction and added `GroqPreferences` after catching a live `HTTP 400 tool_use_failed` when the model emitted `null` for `exclude`. Re-tested all 35 extraction-eligible eval cases (0 schema errors, 35/40 overall, 0 violations) and added `GROQ_API_KEY` (`sync: false`) plus the free-tier 30-day PostgreSQL note to `render.yaml`. Verified the multi-stage Docker image against PostgreSQL 16 locally (`~133 MiB` RAM, cart persisted across restart, 17/17 HTTP MCP tests passing).
-
-21 Dec 2026 — Verified the live Render deployment at `https://twiggy-genie-shanu.onrender.com`: `/health` returned `200 ok` (120 restaurants, 3,000 dishes), SSR rendered `Mysore Masala Dosa`, live Groq (`openai/gpt-oss-20b`) returned `mode: "groq"` over `/api/chat/stream` with redacted SSE events, order preview → place → cancel succeeded, `MCP_TEST_URL=https://twiggy-genie-shanu.onrender.com python -m pytest tests/test_mcp.py -q` passed **17/17** (including all 8 prompt-injected restaurants and 7 allergen checks), and MCP Inspector CLI discovered all 13 tools (including the 8 required).
-
-22 Dec 2026 — ChatGPT assisted with public endpoint checks, a Docker startup change that waits for API readiness, and walkthrough rehearsal notes. Live checks explicitly distinguish Groq responses from the rules fallback.
+- **21 Dec 2026 — Core build & tests:** ChatGPT assisted with reviewing the brief, auditing the archive, building the catalogue API/UI, auth/commerce lifecycle, Streamable HTTP MCP adapter, LangGraph/Groq agent, bonus features (group links, Hinglish, speech, weather/time picks), and automated/browser tests. Key fixes included preserving zero-spice records, separating delivery time from budget parsing, rejecting ambiguous `"yes?"` approvals, and targeting restaurant headings in Chrome checks.
+- **21 Dec 2026 — Live Groq & Render verification:** Tested live Groq (`openai/gpt-oss-20b`), fixed a live `HTTP 400 tool_use_failed` on nullable `exclude` arrays via `GroqPreferences`, added `GROQ_API_KEY` (`sync: false`) and the 30-day free-tier Postgres note to `render.yaml`, verified Docker + PostgreSQL 16 restart persistence (`~133 MiB` RAM), and verified the live Render deployment (`/health`, SSR, SSE streaming, order lifecycle, 17/17 public MCP SDK tests, and 13 tools via MCP Inspector CLI).
+- **22 Dec 2026 — Hosted checks & hardening:** ChatGPT assisted with public endpoint verification, API-readiness wait in `deploy/start.sh`, walkthrough notes, and post-audit fixes (expanded allergen negations, persistent chat-level `limits`, closed-store empty MCP `get_menu`, `Placement.requires_double_confirmation`, `GET /api/orders` N+1 fix, and security headers).
