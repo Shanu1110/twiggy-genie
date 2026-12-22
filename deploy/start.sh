@@ -6,7 +6,16 @@ case "${DATABASE_URL:-}" in
   *) echo "A dedicated PostgreSQL DATABASE_URL is required" >&2; exit 1 ;;
 esac
 export MCP_PUBLIC_ORIGIN="${MCP_PUBLIC_ORIGIN:-${RENDER_EXTERNAL_URL:-}}"
-python -m backend.seed
+if [[ -n "${DATABASE_URL_UNPOOLED:-}" ]]; then
+  case "$DATABASE_URL_UNPOOLED" in
+    postgres://*) SEED_DB_URL="postgresql://${DATABASE_URL_UNPOOLED#postgres://}" ;;
+    *) SEED_DB_URL="$DATABASE_URL_UNPOOLED" ;;
+  esac
+  DATABASE_URL="$SEED_DB_URL" python -m backend.seed
+  unset SEED_DB_URL DATABASE_URL_UNPOOLED
+else
+  python -m backend.seed
+fi
 python -m uvicorn backend.main:app --host 127.0.0.1 --port 8231 --no-access-log &
 api=$!
 trap 'kill "$api" 2>/dev/null || true; wait || true' EXIT

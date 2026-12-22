@@ -45,9 +45,11 @@ def seed(engine, path=ARCHIVE):
     with engine.begin() as conn:
         schema.create_all(conn)
         for table, rows in [(restaurants, stores), (dishes, menu)]:
-            stmt = insert(table)
-            changes = {c.name: stmt.excluded[c.name] for c in table.c if c.name != "id"}
-            conn.execute(stmt.on_conflict_do_update(index_elements=["id"], set_=changes), rows)
+            # Batch multi-row upserts so remote PostgreSQL seeding finishes in seconds instead of thousands of round trips.
+            for start in range(0, len(rows), 500):
+                stmt = insert(table).values(rows[start:start + 500])
+                changes = {c.name: stmt.excluded[c.name] for c in table.c if c.name != "id"}
+                conn.execute(stmt.on_conflict_do_update(index_elements=["id"], set_=changes))
         result = counts(conn)
         if result != {"restaurants": 120, "dishes": 3000}:
             raise ValueError("Unexpected extra rows. Check the target database.")
