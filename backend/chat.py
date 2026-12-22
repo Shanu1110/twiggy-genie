@@ -82,7 +82,8 @@ async def respond(request, message, token, emit):
                 if hindi:
                     turn["reply"] = hinglish.localize(turn)
             except Rejected as error:
-                turn = {"kind": "blocked", "reply": {
+                turn = {"kind": "blocked", "memory": ({"limits": memory["limits"]} if memory.get("limits") else {}),
+                        "reply": {
                     "place_order": "That preview is invalid or expired. Review the cart before trying again.",
                     "cancel_order": "The order can no longer be cancelled.",
                 }.get(str(error), "I couldn’t complete that change within the current cart and profile limits. "

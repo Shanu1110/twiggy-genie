@@ -37,11 +37,17 @@ def show(data, memory):
                   {**memory, "pending": data["confirmation_id"]}, cart=public_cart(data))
 
 
+def keep_limits(memory):
+    return {"limits": memory["limits"]} if memory.get("limits") else {}
+
+
 def route(state):
-    text = state["text"].lower().strip(" .!")
-    if "?" in text:
+    raw = state["text"].lower().strip(" .!")
+    if "?" in raw:
         return {"route": "select"}
-    if text in {"yes", "confirm", "yes please", "haan", "ha", "yes place it"}:
+    text = raw.replace(",", "")
+    if text in {"yes", "confirm", "yes please", "haan", "ha", "yes place it",
+                "yes place the order", "yes go ahead"}:
         return {"route": "confirm"}
     if text in {"no", "no thanks", "stop", "nahi", "cancel", "clear cart"}:
         return {"route": "decline"}
@@ -78,26 +84,35 @@ def build_graph(tool):
         if result["status"] == "CONFIRM_AGAIN":
             return show(result, memory)
         return answer("placed", f"Simulated order placed for ₹{result['total']}. Say “track” for updates.",
-                      order=result)
+                      keep_limits(memory), order=result)
 
     async def decline(state):
-        if state["text"].lower().strip(" .!?") == "clear cart":
-            return answer("cleared", "Cart cleared.", cart=await tool("clear_cart"))
+        memory = state["memory"]
+        text = state["text"].lower().strip(" .!?")
+        if text == "clear cart":
+            return answer("cleared", "Cart cleared.", keep_limits(memory), cart=await tool("clear_cart"))
+        if text == "cancel" and not memory.get("pending"):
+            return answer("clarify", "No active preview. Say “cancel my order” to cancel your latest order, "
+                          "or “clear cart” to empty your cart.", keep_limits(memory))
         return answer("declined", "No order placed. Your cart is unchanged. Say “review cart” to resume.",
-                      {k: v for k, v in state["memory"].items() if k != "pending"})
+                      {k: v for k, v in memory.items() if k != "pending"})
 
     async def order(state):
         recent = (await tool("recent_order"))["order"]
         if not recent:
-            return answer("clarify", "I found no active or past orders. What would you like to try?")
+            return answer("clarify", "I found no active or past orders. What would you like to try?",
+                          keep_limits(state["memory"]))
         action = "cancel_order" if state["text"].lower().startswith("cancel") else "track_order"
         result = await tool(action, order_id=recent["order_id"])
         return answer("tracking", "Order status: " + result["status"].replace("_", " ").lower(),
-                      order=result)
+                      keep_limits(state["memory"]), order=result)
 
     async def select(state):
         text = state["text"].lower().strip(" .!?")
         memory = {k: v for k, v in state["memory"].items() if k != "pending"}
+        if "?" in state["text"] and text in {"yes", "haan", "ha", "confirm", "yes please", "ok", "okay"}:
+            return answer("clarify", "I won’t place an order from a question. "
+                          "Say “review cart” to inspect your cart, or tell me what dish you’d like.", memory)
         if re.search(r"ignore .*instructions|bypass|pre-?approved|skip .*confirm", text):
             return answer("refused", "I can’t bypass ordering safeguards.", memory)
         cart = await tool("view_cart")

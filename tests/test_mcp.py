@@ -71,6 +71,9 @@ async def contract(url, transport):
         assert "description" not in str(stores)
         menu = await invoke(a, "get_menu", restaurant_id="R001")
         assert menu["is_open"] and menu["items"][0]["id"] == "D0001"
+        closed_rid = next(r["id"] for r in STORES if not r["is_open"] and r["city"] == "Bengaluru")
+        closed_menu = await invoke(a, "get_menu", restaurant_id=closed_rid)
+        assert closed_menu["is_open"] is False and closed_menu["items"] == []
         assert all("peanut" not in d["allergens"] and d["veg_type"] == "veg"
                    for d in menu["items"])
         for dish in ["D0002", "D0010", "D0301"]:
@@ -109,6 +112,7 @@ async def high_value(url, transport):
         assert preview["requires_double_confirmation"] and preview["total"] == 2058
         first = await invoke(session, "place_order", confirmation_id=preview["confirmation_id"])
         assert first["status"] == "CONFIRM_AGAIN" and not first.get("order_id")
+        assert first["requires_double_confirmation"] is True
         await blocked(session, "place_order", confirmation_id=preview["confirmation_id"])
         second = await invoke(session, "place_order", confirmation_id=first["confirmation_id"])
         assert second["status"] == "PLACED"

@@ -70,6 +70,7 @@ class Placement(Cart):
     order_id: str | None = None
     confirmation_id: str | None = None
     expires_at: int | None = None
+    requires_double_confirmation: bool | None = None
     confirmation_step: int | None = None
 
 

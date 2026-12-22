@@ -144,3 +144,21 @@ def test_groq_null_arrays_accepted(api, monkeypatch):
     result = say(api, h, "masala dosa")
     assert result["usage"]["mode"] == "groq"
     assert result["kind"] == "preview"
+
+
+def test_question_approval_skips_groq(api, monkeypatch):
+    h = user(api)
+    monkeypatch.setenv("GROQ_API_KEY", "test-only")
+    original = httpx.AsyncClient.post
+    called = False
+
+    async def boom(self, url, **kwargs):
+        nonlocal called
+        if "api.groq.com" in str(url):
+            called = True
+            raise AssertionError("Groq should not be called for bare approval questions")
+        return await original(self, url, **kwargs)
+    monkeypatch.setattr(httpx.AsyncClient, "post", boom)
+    result = say(api, h, "yes?")
+    assert result["kind"] == "clarify"
+    assert not called

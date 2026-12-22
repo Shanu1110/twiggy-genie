@@ -71,6 +71,9 @@ def menu(conn, user, restaurant_id):
         restaurants.c.city == user.profile["city"])).first()
     if not store:
         raise HTTPException(404, "Restaurant unavailable in delivery city")
+    if not store.is_open:
+        return dict(restaurant_id=restaurant_id, name=store.name,
+                    is_open=False, items=[])
     minutes = commerce.travel_minutes(user.profile, store)
     rows = conn.execute(select(dishes).where(
         dishes.c.restaurant_id == restaurant_id).order_by(dishes.c.id))
