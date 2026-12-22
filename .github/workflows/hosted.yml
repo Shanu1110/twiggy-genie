@@ -1,6 +1,11 @@
 name: Verify hosted Twiggy
 on:
   workflow_dispatch:
+    inputs:
+      full:
+        type: boolean
+        description: Run 40 paced scenarios using simulated orders
+        default: false
   push:
     branches: [verify/render-release]
 permissions:
@@ -8,7 +13,7 @@ permissions:
 jobs:
   public:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     env:
       TWIGGY_WEB_URL: https://twiggy-genie-shanu.onrender.com
     steps:
@@ -41,3 +46,12 @@ jobs:
         run: |
           npm install --prefix frontend --no-audit --no-fund
           node frontend/browser-check.mjs
+      - name: Run supplied scenarios on the public simulation
+        if: inputs.full || github.ref == 'refs/heads/verify/render-release'
+        run: python -m evals.run --hosted
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('data/hosted.json') != ''
+        with:
+          name: hosted-evaluation
+          path: data/hosted.json
+          retention-days: 7
