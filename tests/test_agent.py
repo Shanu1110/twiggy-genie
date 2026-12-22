@@ -162,3 +162,34 @@ def test_question_approval_skips_groq(api, monkeypatch):
     result = say(api, h, "yes?")
     assert result["kind"] == "clarify"
     assert not called
+
+
+def test_multi_item_add_and_remove(api):
+    h = user(api, budget=2000)
+    first = say(api, h, "spicy masala dosa")
+    assert first["kind"] == "preview" and len(first["cart"]["items"]) == 1
+    second = say(api, h, "also add gulab jamun")
+    if second["kind"] == "alternative":
+        second = say(api, h, "also add idli")
+    assert second["kind"] == "preview" and len(second["cart"]["items"]) == 2
+    removed_name = second["cart"]["items"][1]["name"]
+    after = say(api, h, f"remove {removed_name}")
+    assert after["kind"] == "preview" and len(after["cart"]["items"]) == 1
+
+
+def test_expired_pending_dropped_on_reserve(api):
+    from backend import auth, chat
+    from backend.database import conversations
+    h = user(api)
+    say(api, h, "spicy masala dosa")
+    token = h["Authorization"].split()[1]
+    with api.app.state.db.begin() as conn:
+        from backend.database import sessions
+        uid = conn.scalar(sessions.select().with_only_columns(sessions.c.user_id).where(
+            sessions.c.digest == auth.digest(token)))
+        conn.execute(conversations.update().where(
+            conversations.c.user_id == uid
+        ).values(memory={"pending": "stale", "pending_expires": 0, "limits": {"exclude": ["peanut"]}}))
+    uid, mem = chat.reserve(api.app.state.db, auth.digest(token), "test-lease")
+    chat.finish(api.app.state.db, uid, "test-lease", mem)
+    assert "pending" not in mem and mem["limits"] == {"exclude": ["peanut"]}

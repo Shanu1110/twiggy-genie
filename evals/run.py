@@ -99,7 +99,7 @@ def target(hosted):
             db.dispose()
 
 
-def run(hosted=False):
+def run(hosted=False, delay=0.0):
     logging.disable(logging.INFO)
     with zipfile.ZipFile(ARCHIVE) as z:
         cases, dishes, restaurants = [json.loads(z.read(f"twiggy_genie_v1/{f}.json"))
@@ -109,8 +109,8 @@ def run(hosted=False):
     rows = []
     with target(hosted) as api:
         for case in cases:
-            if hosted and rows:
-                time.sleep(4)
+            if rows and (delay > 0 or hosted):
+                time.sleep(delay if delay > 0 else 4)
             token = api.post("/api/eval/token", json=case["profile"]).json()["token"]
             headers = {"Authorization": "Bearer " + token}
             start = time.perf_counter()
@@ -195,12 +195,13 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--hosted", action="store_true", help="Run simulated orders on the live demo")
     modes.add_argument("--groq", action="store_true", help="Use configured Groq account")
+    parser.add_argument("--delay", type=float, default=0.0, help="Seconds to wait between scenarios (excluded from latency)")
     options = parser.parse_args()
     if not options.groq:
         os.environ.pop("GROQ_API_KEY", None)
     elif not os.getenv("GROQ_API_KEY"):
         parser.error("Set GROQ_API_KEY first")
-    report = run(options.hosted)
+    report = run(options.hosted, options.delay)
     print(report["summary"])
     for row in report["results"]:
         if row["issues"] or row["violations"]:

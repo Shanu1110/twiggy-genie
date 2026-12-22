@@ -224,3 +224,48 @@ def test_private_history_and_terminal_events(api):
     result = api.get(path + "/events", headers=first)
     assert result.headers["content-type"].startswith("text/event-stream")
     assert '"status": "CANCELLED"' in result.text
+
+
+def test_rate_limit_and_cleanup(api, db, monkeypatch):
+    from backend import auth
+    from backend.database import schema_migrations, users
+    # Verify versioned migrations recorded both versions
+    with db.connect() as conn:
+        versions = set(conn.scalars(select(schema_migrations.c.version)).all())
+    assert {1, 2}.issubset(versions)
+
+    # Test rate limit triggers 429 with Retry-After
+    monkeypatch.setenv("EVAL_RATE_LIMIT", "2")
+    auth._hits.clear()
+    try:
+        headers = {"X-Forwarded-For": "203.0.113.99"}
+        assert api.post("/api/eval/token", json=PROFILE, headers=headers).status_code == 200
+        assert api.post("/api/eval/token", json=PROFILE, headers=headers).status_code == 200
+        blocked = api.post("/api/eval/token", json=PROFILE, headers=headers)
+        assert blocked.status_code == 429 and "retry-after" in blocked.headers
+    finally:
+        auth._hits.clear()
+
+    # Test cleanup removes expired sessions and unused anonymous accounts, keeps ordered accounts
+    unused = fresh(api)
+    ordered = fresh(api)
+    add(api, ordered)
+    place(api, ordered, preview(api, ordered))
+    with db.begin() as conn:
+        for tok in (unused["Authorization"].split()[1], ordered["Authorization"].split()[1]):
+            conn.execute(sessions.update().where(sessions.c.digest == auth.digest(tok)).values(expires=0))
+        stats = auth.cleanup_expired(conn)
+    assert stats["sessions"] >= 2 and stats["anonymous_users"] >= 1
+    with db.connect() as conn:
+        remaining_orders = conn.scalars(select(orders.c.id)).all()
+    assert len(remaining_orders) >= 1
+
+
+def test_same_second_order_sequence(api):
+    h = fresh(api, budget=5000)
+    add(api, h, "D0001")
+    first = place(api, h, preview(api, h)).json()["order_id"]
+    add(api, h, "D0003")
+    second = place(api, h, preview(api, h)).json()["order_id"]
+    ids = [o["order_id"] for o in api.get("/api/orders", headers=h).json()]
+    assert ids[:2] == [second, first]

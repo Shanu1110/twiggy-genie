@@ -23,18 +23,29 @@ DishId = Annotated[str, Field(pattern=r"^D[0-9]{4}$")]
 Quantity = Annotated[int, Field(strict=True, ge=1, le=99)]
 
 
+def _validate_https_origin(raw: str, env_name: str):
+    origin = raw.rstrip("/")
+    parsed = urlsplit(origin)
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username
+            or parsed.path or parsed.query or parsed.fragment or "*" in origin):
+        raise ValueError(f"{env_name} must contain valid HTTPS origins")
+    return origin, parsed.netloc
+
+
 def security():
     hosts = ["127.0.0.1", "localhost", "[::1]"]
     origins = ["http://" + host + ":*" for host in hosts]
     hosts += [host + ":*" for host in hosts]
-    origin = os.getenv("MCP_PUBLIC_ORIGIN", "").rstrip("/")
-    if origin:
-        parsed = urlsplit(origin)
-        if (parsed.scheme != "https" or not parsed.hostname or parsed.username
-                or parsed.path or parsed.query or parsed.fragment or "*" in origin):
-            raise ValueError("MCP_PUBLIC_ORIGIN must be an HTTPS origin")
-        hosts.append(parsed.netloc)
+    public = os.getenv("MCP_PUBLIC_ORIGIN", "").strip()
+    if public:
+        origin, netloc = _validate_https_origin(public, "MCP_PUBLIC_ORIGIN")
+        hosts.append(netloc)
         origins.append(origin)
+    for extra in os.getenv("MCP_ALLOWED_ORIGINS", "").split(","):
+        if extra.strip():
+            origin, _ = _validate_https_origin(extra.strip(), "MCP_ALLOWED_ORIGINS")
+            if origin not in origins:
+                origins.append(origin)
     return TransportSecuritySettings(allowed_hosts=hosts, allowed_origins=origins)
 
 
@@ -122,11 +133,16 @@ def create_mcp(db):
             return commerce.search(conn, user.profile, cuisine, diet, min(ceiling, max_price or ceiling),
                                    min_rating, max_eta, min_spice, exclude or ())
         stores = await call(find)
-        return SearchResults(restaurants=[
-            {**store, "matches": store["items"] if include_items else None,
-             "min_price": min(d["price"] for d in store["items"]),
-             "eta_minutes": min(d["eta_minutes"] for d in store["items"]),
-             "matching_dishes": len(store["items"])} for store in stores])
+        def build_row(store):
+            cheapest = min(store["items"], key=lambda d: (d["price"], d["eta_minutes"]))
+            fastest = min(store["items"], key=lambda d: (d["eta_minutes"], d["price"]))
+            return {**store, "matches": store["items"] if include_items else None,
+                    "min_price": cheapest["price"],
+                    "eta_minutes": fastest["eta_minutes"],
+                    "min_price_eta_minutes": cheapest["eta_minutes"],
+                    "fastest_price": fastest["price"],
+                    "matching_dishes": len(store["items"])}
+        return SearchResults(restaurants=[build_row(store) for store in stores])
 
     @server.tool()
     async def get_menu(restaurant_id: Annotated[str, Field(pattern=r"^R[0-9]{3}$")]) -> Menu:
@@ -176,7 +192,9 @@ def create_mcp(db):
         def latest(conn, user):
             oid = conn.scalar(select(orders.c.id).where(
                 orders.c.user_id == user.id, orders.c.cancelled.is_(False)
-            ).order_by(orders.c.placed_at.desc(), orders.c.id.desc()).limit(1))
+            ).order_by(orders.c.placed_at.desc(),
+                       orders.c.placed_seq.desc().nullslast(),
+                       orders.c.id.desc()).limit(1))
             return checkout.track(conn, user, oid) if oid else None
         return RecentOrder(order=await call(latest))
 

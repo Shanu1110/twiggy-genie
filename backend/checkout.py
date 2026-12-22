@@ -40,7 +40,7 @@ def place(conn, user, confirmation_id):
         return {"status": "CONFIRM_AGAIN", **preview(conn, user, second=True)}
     order_id = uuid4().hex
     conn.execute(orders.insert().values(id=order_id, user_id=user.id,
-                 snapshot=current, placed_at=int(time.time())))
+                 snapshot=current, placed_at=int(time.time()), placed_seq=time.time_ns()))
     change(conn, user, cart={})
     return {"order_id": order_id, "status": "PLACED", **current}
 

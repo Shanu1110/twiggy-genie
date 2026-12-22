@@ -7,7 +7,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
-from .database import connect, counts, dishes, restaurants, schema
+from .database import connect, counts, dishes, migrate, restaurants
 
 URL = "https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip"
 SHA256 = "c05d33d4d9099778d618b759b38c6c995690047e83b50cb12ba56ad35ce5c68f"
@@ -42,8 +42,8 @@ def seed(engine, path=ARCHIVE):
         from sqlalchemy.dialects.sqlite import insert
     else:
         raise ValueError("Use PostgreSQL or SQLite")
+    migrate(engine)
     with engine.begin() as conn:
-        schema.create_all(conn)
         for table, rows in [(restaurants, stores), (dishes, menu)]:
             # Batch multi-row upserts so remote PostgreSQL seeding finishes in seconds instead of thousands of round trips.
             for start in range(0, len(rows), 500):

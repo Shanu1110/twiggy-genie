@@ -17,8 +17,8 @@ Use a disposable account. Keep the token out of version control, screenshots and
 
 | Tool | Inputs and behaviour |
 |---|---|
-| search_restaurants | Optional cuisine, diet, max_price, min_rating, max_eta, min_spice and exclude (allergen array). Uses the current city and profile. |
-| get_menu | restaurant_id such as R001. Returns profile-compatible items with independent price, spice and ETA fields. Reapply request-specific constraints when selecting. |
+| search_restaurants | Optional cuisine, diet, max_price, min_rating, max_eta, min_spice and exclude (allergen array). Uses the current city and profile. Returns both independent minimums (`min_price`, `eta_minutes`) and paired fields (`min_price_eta_minutes`, `fastest_price`). |
+| get_menu | restaurant_id such as R001. Returns profile-compatible items with independent price, spice and ETA fields. Returns `items: []` when `is_open` is `false`. |
 | add_to_cart | dish_id such as D0001, optional quantity (default 1). Adds to any existing quantity. |
 | view_cart | No arguments. Check items, ETA and INR total. |
 | update_cart_item | dish_id and absolute quantity, from 1 to 99. |
@@ -29,6 +29,6 @@ Use a disposable account. Keep the token out of version control, screenshots and
 | track_order | order_id from placement |
 | cancel_order | order_id while PLACED or ACCEPTED |
 
-The server validates confirmation IDs. An external assistant must collect genuine consent before calling place_order. Only one preview is active per account, even across clients. The transport is stateless. Reuse the same bearer for one user across requests.
+The server validates confirmation IDs. An external assistant must collect genuine consent before calling place_order. Only one preview is active per account, even across clients. The transport is stateless. Reuse the same bearer for one user across requests. For browser-hosted MCP Inspectors on another origin, set `MCP_ALLOWED_ORIGINS` to a comma-separated list of exact HTTPS origins.
 
 Run `python -m pytest tests/test_mcp.py -q` for in-process SDK checks. Set MCP_TEST_URL to the test server origin without /mcp for network checks. This creates fresh evaluation accounts, simulated orders and cancellations. The data must be the original test catalogue.
