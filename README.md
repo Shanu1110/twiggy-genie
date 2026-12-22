@@ -4,6 +4,10 @@ A conversational food ordering project for India AI Open. The Next.js app connec
 
 **Live demo:** https://twiggy-genie-shanu.onrender.com · **Health:** https://twiggy-genie-shanu.onrender.com/health · **MCP endpoint:** `https://twiggy-genie-shanu.onrender.com/mcp` (Streamable HTTP with `Authorization: Bearer <token>`)
 
+[Walkthrough and hosted checks](docs/WALKTHROUGH.md) · [Architecture](ARCHITECTURE.md) · [MCP client setup](docs/MCP_SETUP.md) · [Per-case results](evals/results/rules.json)
+
+On a cold start, allow time for the service to wake up. The health endpoint should return JSON with 120 restaurants and 3,000 dishes before a demo. All orders are simulated. Use fictional details.
+
 ## Run the catalogue
 
 Use Python 3.13 and Node 22. From the repository root, in a new virtual environment:
@@ -33,7 +37,7 @@ SQLite is the default for local development. For PostgreSQL, export DATABASE_URL
 
 ## Try a simulated order
 
-After code updates rerun the seed command to create new tables, then restart the API. In /docs, POST /api/eval/token with the following body. Every call creates an isolated test account with a two-hour session.
+After code updates rerun the seed command to create new tables, then restart the API. On the local API at http://127.0.0.1:8231/docs, POST /api/eval/token with the following body. Every call creates an isolated test account with a two-hour session.
 
 ```json
 {"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}
@@ -113,3 +117,5 @@ CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,00
 21 Dec 2026 — Verified live Groq (`openai/gpt-oss-20b`) extraction and added `GroqPreferences` after catching a live `HTTP 400 tool_use_failed` when the model emitted `null` for `exclude`. Re-tested all 35 extraction-eligible eval cases (0 schema errors, 35/40 overall, 0 violations) and added `GROQ_API_KEY` (`sync: false`) plus the free-tier 30-day PostgreSQL note to `render.yaml`. Verified the multi-stage Docker image against PostgreSQL 16 locally (`~133 MiB` RAM, cart persisted across restart, 17/17 HTTP MCP tests passing).
 
 21 Dec 2026 — Verified the live Render deployment at `https://twiggy-genie-shanu.onrender.com`: `/health` returned `200 ok` (120 restaurants, 3,000 dishes), SSR rendered `Mysore Masala Dosa`, live Groq (`openai/gpt-oss-20b`) returned `mode: "groq"` over `/api/chat/stream` with redacted SSE events, order preview → place → cancel succeeded, `MCP_TEST_URL=https://twiggy-genie-shanu.onrender.com python -m pytest tests/test_mcp.py -q` passed **17/17** (including all 8 prompt-injected restaurants and 7 allergen checks), and MCP Inspector CLI discovered all 13 tools (including the 8 required).
+
+22 Dec 2026 — ChatGPT assisted with public endpoint checks, a Docker startup change that waits for API readiness, and walkthrough rehearsal notes. Live checks explicitly distinguish Groq responses from the rules fallback.
