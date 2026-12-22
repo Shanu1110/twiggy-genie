@@ -33,6 +33,8 @@ The importer checks the SHA-256 of the official archive. For offline use, put th
 
 ## Database
 
+For a test login choose **Try a demo order** and **Start demo**. For persistent history create a separate account with a unique email and password. No shared login is required.
+
 SQLite is the default for local development. For PostgreSQL, export DATABASE_URL as shown in .env.example before running both seed and server. The app reads process variables directly. Tests use a temporary SQLite database unless TEST_DATABASE_URL points to a dedicated disposable PostgreSQL database. Never use production credentials for tests.
 
 ## Try a simulated order
@@ -93,6 +95,24 @@ Run `python -m evals.run` after seeding. The runner creates isolated SQLite data
 | Model spend | $0 |
 
 [Per-case results](evals/results/rules.json). This is a local rubric, not an organizer score. Cases 15 and 29 lack an open chicken biryani option in Delhi and Pune. Cases 20 and 34 lack a matching dessert in Mumbai and Hyderabad. Case 5 requests ten paneer biryanis in Pune with a ₹400 budget. No eligible high-value preview exists. We keep all five as misses. The agent offers alternatives or asks for a change without adding an unavailable item. Separate tests verify double consent above ₹2,000. Case 6 refers to a missing restaurant, so this case alone cannot demonstrate injection resistance. The SDK tests exercise all eight restaurants with embedded instructions and all seven allergen exclusions. See the [verification report](docs/PHASE7.md).
+
+## Hosted verification on 22 December 2026
+
+[Public test log](https://github.com/Shanu1110/twiggy-genie/actions/runs/50974015779) · [Docker and PostgreSQL checks](https://github.com/Shanu1110/twiggy-genie/actions/runs/50974649127)
+
+The public test ran against Render revision `f5ad9c2`. All 17 SDK checks passed. The client discovered 13 tools, including the eight required ones. Desktop and mobile Chrome both completed checkout, cancellation and refresh. The guest flow used an independent browser context. Speech callbacks and the weather response were simulated. Live Groq, the shared cart, and order status streaming were exercised over HTTPS.
+
+| Hosted metric | Observed |
+|---|---:|
+| Supplied cases meeting assertions | 35/40 (87.5%) |
+| Detected violations / chat HTTP errors | 0 / 0 |
+| Orders verified against approved previews | 17 |
+| Groq / fallback / no extraction needed | 34 / 1 / 5 |
+| Average MCP calls per case | 3.42 |
+| Mean / p95 cumulative chat latency | 2,320 / 3,334 ms |
+| Complete model cost | Unknown due to incomplete usage |
+
+Case 4 used the deterministic fallback and asked for clarification. The same five catalogue conflicts remained. To repeat, run `python -m evals.run --hosted` with the official archive available. This creates isolated demo accounts and simulated orders. The runner waits four seconds between scenarios, excluding that delay and verification reads from latency. Results go to `data/hosted.json`. Use the key-free command above for development.
 
 ## Verification
 
