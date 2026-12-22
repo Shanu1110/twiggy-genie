@@ -12,7 +12,7 @@ try {
     let trackingReads=0;
     page.on("request",r=>{if(r.method()==="GET" && /\/api\/orders\/[a-f0-9]+$/.test(r.url())) trackingReads++});
     page.on("pageerror",e=>errors.push(e.message));
-    page.setDefaultTimeout(13000);
+    page.setDefaultTimeout(process.env.TWIGGY_WEB_URL ? 30000 : 13000);
     const btn=(name)=>page.getByRole("button",{name,exact:true});
     const snap=async name=>{
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"horizontal overflow");
@@ -23,7 +23,7 @@ try {
       await btn("Send message").click();
     };
     try {
-      await page.goto("http://localhost:3000/",{waitUntil:"networkidle"});
+      await page.goto(process.env.TWIGGY_WEB_URL || "http://localhost:3000/",{waitUntil:"networkidle"});
       await page.evaluate(()=>document.fonts.ready);
       assert(await page.evaluate(()=>{
         const title=document.querySelector(".hero h1");
