@@ -63,18 +63,6 @@ jobs:
           docker restart twiggy
           curl --fail --retry 18 --retry-delay 2 --retry-connrefused http://127.0.0.1:3000/health
           curl -fsS http://127.0.0.1:3000/api/cart -H "Authorization: Bearer $token" | jq -e '.total > 0 and .total < 300'
-      - name: Verify external PostgreSQL cutover on disposable databases
-        run: |
-          PGPASSWORD=local_ci_only createdb -h localhost -U postgres twiggy_copy
-          docker stop twiggy
-          docker run -d --name migrated --network host -e PORT=3000 \
-            -e DATABASE_URL="$TEST_DATABASE_URL" -e EXTERNAL_DATABASE_URL="${TEST_DATABASE_URL%/*}/twiggy_copy" twiggy:ci
-          curl --fail --retry 18 --retry-delay 2 --retry-connrefused http://127.0.0.1:3000/health
-          PGPASSWORD=local_ci_only psql -h localhost -U postgres -d twiggy_copy -Atc 'select version from account_import' | grep -x 1
-          PGPASSWORD=local_ci_only psql -h localhost -U postgres -d twiggy_copy -Atc 'select count(*) > 0 from orders' | grep -x t
-          docker restart migrated
-          curl --fail --retry 18 --retry-delay 2 --retry-connrefused http://127.0.0.1:3000/health
-          docker logs migrated 2>&1 | grep -F 'Already imported'
       - name: Diagnose container failures
         if: failure()
         run: docker logs --tail 60 twiggy || true

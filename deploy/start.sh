@@ -6,20 +6,7 @@ case "${DATABASE_URL:-}" in
   *) echo "A dedicated PostgreSQL DATABASE_URL is required" >&2; exit 1 ;;
 esac
 export MCP_PUBLIC_ORIGIN="${MCP_PUBLIC_ORIGIN:-${RENDER_EXTERNAL_URL:-}}"
-if [[ -n "${EXTERNAL_DATABASE_URL:-}" ]]; then
-  case "$EXTERNAL_DATABASE_URL" in
-    postgresql://*|postgresql+psycopg2://*) ;;
-    *) echo "Invalid external PostgreSQL configuration" >&2; exit 1 ;;
-  esac
-  export IMPORT_FROM="$DATABASE_URL"
-  export DATABASE_URL="$EXTERNAL_DATABASE_URL"
-  unset EXTERNAL_DATABASE_URL
-fi
 python -m backend.seed
-if [[ -n "${IMPORT_FROM:-}" ]]; then
-  python -m backend.migrate
-  unset IMPORT_FROM
-fi
 python -m uvicorn backend.main:app --host 127.0.0.1 --port 8231 --no-access-log &
 api=$!
 trap 'kill "$api" 2>/dev/null || true; wait || true' EXIT

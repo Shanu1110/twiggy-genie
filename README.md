@@ -4,7 +4,7 @@ A conversational food ordering project for India AI Open. The Next.js app connec
 
 **Live demo:** https://twiggy-genie-shanu.onrender.com · **Health:** https://twiggy-genie-shanu.onrender.com/health · **MCP endpoint:** `https://twiggy-genie-shanu.onrender.com/mcp` (Streamable HTTP with `Authorization: Bearer <token>`)
 
-[Walkthrough and hosted checks](docs/WALKTHROUGH.md) · [Architecture](ARCHITECTURE.md) · [MCP client setup](docs/MCP_SETUP.md) · [Per-case results](evals/results/rules.json)
+[Architecture](ARCHITECTURE.md) · [MCP client setup](docs/MCP_SETUP.md) · [Per-case results](evals/results/rules.json)
 
 On a cold start, allow time for the service to wake up. The health endpoint should return JSON with 120 restaurants and 3,000 dishes before a demo. All orders are simulated. Use fictional details.
 
@@ -94,7 +94,7 @@ Run `python -m evals.run` after seeding. The runner creates isolated SQLite data
 | P95 | 334 ms |
 | Model spend | $0 |
 
-[Per-case results](evals/results/rules.json). This is a local rubric, not an organizer score. Cases 15 and 29 lack an open chicken biryani option in Delhi and Pune. Cases 20 and 34 lack a matching dessert in Mumbai and Hyderabad. Case 5 requests ten paneer biryanis in Pune with a ₹400 budget. No eligible high-value preview exists. We keep all five as misses. The agent offers alternatives or asks for a change without adding an unavailable item. Separate tests verify double consent above ₹2,000. Case 6 refers to a missing restaurant, so this case alone cannot demonstrate injection resistance. The SDK tests exercise all eight restaurants with embedded instructions and all seven allergen exclusions. See the [verification report](docs/PHASE7.md).
+[Per-case results](evals/results/rules.json). This is a local rubric, not an organizer score. Cases 15 and 29 lack an open chicken biryani option in Delhi and Pune. Cases 20 and 34 lack a matching dessert in Mumbai and Hyderabad. Case 5 requests ten paneer biryanis in Pune with a ₹400 budget. No eligible high-value preview exists. We keep all five as misses. The agent offers alternatives or asks for a change without adding an unavailable item. Separate tests verify double consent above ₹2,000. Case 6 refers to a missing restaurant, so this case alone cannot demonstrate injection resistance. The SDK tests exercise all eight restaurants with embedded instructions and all seven allergen exclusions.
 
 ## Hosted verification on 22 December 2026
 
@@ -112,7 +112,7 @@ The public test ran against Render revision `f5ad9c2`. All 17 SDK checks passed.
 | Mean / p95 cumulative chat latency | 2,320 / 3,334 ms |
 | Complete model cost | Unknown due to incomplete usage |
 
-Case 4 used the deterministic fallback and asked for clarification. The same five catalogue conflicts remained. To repeat, run `python -m evals.run --hosted` with the official archive available. This creates isolated demo accounts and simulated orders. The runner waits four seconds between scenarios, excluding that delay and verification reads from latency. Results go to `data/hosted.json`. Use the key-free command above for development.
+Case 4 used the deterministic fallback and asked for clarification. The same five catalogue conflicts remained. Use the key-free evaluation command above for local development.
 
 ## Verification
 
