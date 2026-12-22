@@ -7,8 +7,12 @@ from sqlalchemy import (
 
 
 def connect(url=None):
-    db = create_engine(url or os.getenv("DATABASE_URL", "sqlite:///twiggy.db"),
-                       pool_pre_ping=True)
+    target = url or os.getenv("DATABASE_URL", "sqlite:///twiggy.db")
+    options = {"pool_pre_ping": True}
+    if target.startswith(("postgresql", "postgres")):
+        # Recycle idle connections for serverless PostgreSQL (e.g., Neon) and bound pool size.
+        options.update(pool_size=5, max_overflow=5, pool_recycle=300)
+    db = create_engine(target, **options)
     if db.dialect.name == "sqlite":
         @event.listens_for(db, "connect")
         def enable_fk(connection, _):
