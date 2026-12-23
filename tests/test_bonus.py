@@ -100,3 +100,16 @@ def test_city_weather(api,monkeypatch):
     assert api.get("/api/weather/Pune").json()["celsius"] == 28
     assert api.get("/api/weather/Delhi").json()["unavailable"]
     assert api.get("/api/weather/unknown").status_code == 404
+
+    # Verify MET Norway fallback when Open-Meteo fails
+    monkeypatch.setattr(bonus, "_weather", {})
+
+    async def fallback_only(self, url, **kwargs):
+        if "open-meteo" in str(url):
+            raise httpx.ConnectError("rate limited")
+        return httpx.Response(200, request=httpx.Request("GET", url), json={
+            "properties": {"timeseries": [{"data": {
+                "instant": {"details": {"air_temperature": 24.5}},
+                "next_1_hours": {"details": {"precipitation_amount": 0.4}}}}]}})
+    monkeypatch.setattr(httpx.AsyncClient, "get", fallback_only)
+    assert api.get("/api/weather/Mumbai").json() == {"celsius": 24.5, "rain_mm": 0.4}

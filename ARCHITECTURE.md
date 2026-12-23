@@ -184,7 +184,7 @@ flowchart TD
 - Server-rendered public catalogue loads by city/restaurant; after login or demo creation, profile-filtered dishes come from `/api/search`. Session tokens stay in `sessionStorage`.
 - `POST /api/chat/stream` uses `fetch` so the bearer stays in the `Authorization` header. Active orders each open a short-polling SSE stream (`GET /api/orders/{order_id}/events`) that checks the database every 3 seconds with heartbeats and exits on `DELIVERED`, `CANCELLED`, or session expiry. The Orders tab displays the latest 30 orders in deterministic order.
 - **Group ordering:** Owner creates a 30-minute invite (SHA-256 digest in `invitations`) after adding at least one dish. The secret stays in the URL fragment (`/join#<secret>`) and is sent in a POST body — never as an `Authorization` bearer. The guest endpoint locks `users` before `invitations` (same order as host checkout to prevent deadlocks), enforces both host and guest rules plus remaining budget, allows adding 1 unit at a time, and invalidates host previews.
-- **Weather & voice:** Optional Open-Meteo calls send only a fixed city centroid (15-min in-memory cache; degrades gracefully to IST time-based meal picks when unavailable). Voice dictation populates the message draft only — typed and dictated messages share the same consent router.
+- **Weather & voice:** Optional city-level weather calls send only a fixed city centroid (Open-Meteo primary, MET Norway `api.met.no` fallback when shared cloud IPs are rate-limited, 15-min in-memory cache; degrades gracefully to IST time-based meal picks if both are unavailable). Voice dictation populates the message draft only — typed and dictated messages share the same consent router.
 
 ## Trade-offs & known limits
 
