@@ -113,7 +113,7 @@ async def weather(city: str):
             rain = float(entry.get("next_1_hours", {}).get("details", {}).get("precipitation_amount", 0.0))
             if not (math.isfinite(temp) and math.isfinite(rain)):
                 raise ValueError
-            result = {"celsius": temp, "rain_mm": rain}
+            result = {"celsius": temp, "rain_mm": rain, "source": "MET Norway"}
             _weather[city] = (now + 900, result)
             return result
         except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError):

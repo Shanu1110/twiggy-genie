@@ -79,7 +79,22 @@ export function Group({token,cart,busy,onUpdate}:{token:string;cart:Cart;busy:bo
   </section>;
 }
 
-type Weather={celsius:number;rain_mm:number;unavailable?:boolean};
+const cityCentres:Record<string,[number,number]>={
+  Bengaluru:[12.968,77.587],Mumbai:[19.059,72.878],Delhi:[28.622,77.215],
+  Chennai:[13.069,80.275],Hyderabad:[17.389,78.48],Pune:[18.512,73.874],
+};
+type Weather={celsius:number;rain_mm:number;unavailable?:boolean;source?:string};
+async function fetchClientWeather(city:string):Promise<Weather>{
+  const coords=cityCentres[city];
+  if(!coords)return {unavailable:true,celsius:0,rain_mm:0};
+  const url="https://api.open-meteo.com/v1/forecast?latitude="+coords[0]+"&longitude="+coords[1]+"&current=temperature_2m,precipitation";
+  const res=await fetch(url,{signal:AbortSignal.timeout(6000)});
+  if(!res.ok)throw new Error("weather unavailable");
+  const cur=(await res.json())?.current;
+  const celsius=Number(cur?.temperature_2m),rain_mm=Number(cur?.precipitation);
+  if(!Number.isFinite(celsius)||!Number.isFinite(rain_mm))throw new Error("invalid weather");
+  return {celsius,rain_mm,source:"Open-Meteo"};
+}
 export function Picks({stores,city,add,busy}:{stores:Store[];city:string;add:(id:string)=>void;busy:boolean}){
   const [hour,setHour]=useState<number>();
   const [weather,setWeather]=useState<Weather>();
@@ -91,7 +106,7 @@ export function Picks({stores,city,add,busy}:{stores:Store[];city:string;add:(id
   if(hour===undefined)return null;
   const [label,match]=weather && !weather.unavailable && (weather.rain_mm>0||weather.celsius<18)
     ? ["Something warm",/sambar|khichdi|makhani|curry|masala|paratha/i] as const
-    :weather && weather.celsius>=32 ? ["Hot day picks",/salad|chaat|custard|rasmalai|bowl/i] as const
+    :weather && !weather.unavailable && weather.celsius>=32 ? ["Hot day picks",/salad|chaat|custard|rasmalai|bowl/i] as const
     :hour>=5&&hour<11?["Breakfast",/idli|dosa|upma|paratha/i] as const
     :hour>=11&&hour<16?["Lunch",/biryani|bowl|rice|khichdi/i] as const
     :hour>=16&&hour<19?["Evening snacks",/chaat|puri|pav|roll|vada/i] as const
@@ -104,10 +119,13 @@ export function Picks({stores,city,add,busy}:{stores:Store[];city:string;add:(id
     <div className="between"><strong><Sunrise size={17}/>{label} · IST</strong>
       <button className="link" disabled={loading} onClick={async()=>{
         setLoading(true);
-        try{setWeather(await api<Weather>("weather/"+city,""))}
-        catch{setWeather({unavailable:true,celsius:0,rain_mm:0})}finally{setLoading(false)}
+        try{
+          let next=await api<Weather>("weather/"+city,"");
+          if(next.unavailable) next=await fetchClientWeather(city);
+          setWeather(next);
+        }catch{setWeather({unavailable:true,celsius:0,rain_mm:0})}finally{setLoading(false)}
       }}><CloudSun size={16}/>{loading?"Checking…":"Use weather"}</button></div>
-    {weather && <small>{weather.unavailable?"Weather unavailable. Using local time.":city+" · "+weather.celsius+"°C · "+(weather.rain_mm>0?"Rain":"Dry")+" · "}<a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></small>}
+    {weather && <small>{weather.unavailable?"Weather unavailable. Using local time.":city+" · "+weather.celsius+"°C · "+(weather.rain_mm>0?"Rain":"Dry")+" · "}{!weather.unavailable && <a href={weather.source==="MET Norway"?"https://www.met.no/en":"https://open-meteo.com/"} target="_blank" rel="noreferrer">{weather.source||"Open-Meteo"}</a>}</small>}
     {pick?<div className="between"><div><b>{pick.d.name}</b><small>{pick.s.name} · {pick.d.eta_minutes} min · {pick.d.allergens.length?"Contains "+pick.d.allergens.join(", "):"No allergens listed"}</small></div>
       <button className="outline" disabled={busy} onClick={()=>add(pick.d.id)}>Add ₹{pick.d.price}</button></div>:<p>No matching pick. Try the full menu.</p>}
   </section>;
