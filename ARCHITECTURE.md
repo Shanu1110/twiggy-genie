@@ -1,66 +1,194 @@
-# Catalogue architecture
+# Architecture
+
+## System & deployment
+
+Render runs a single non-root container (`deploy/start.sh`). FastAPI binds internally on `127.0.0.1:8231` and Next.js 16 standalone listens on the public port using `env -i` so database and Groq credentials never enter the Node.js process. Next.js sets `compress: false` so small SSE frames flush immediately, and proxies `/api/*`, `/mcp`, and `/health` to FastAPI.
 
 ```mermaid
 flowchart TD
-    User[Browser] --> Web[Next.js server]
-    Web --> API[FastAPI catalogue API]
-    API --> DB[(PostgreSQL or local SQLite)]
-    ZIP[Verified official ZIP] --> Seed[Transactional importer]
-    Seed --> DB
+    User["User Browser (Desktop / Mobile)"] --> Web["Next.js 16 Standalone (Public Proxy, compress: false)"]
+    Guest["Guest Browser (/join#secret)"] --> Web
+    MCPClient["External MCP Client (SDK / Inspector)"] --> Web
+
+    subgraph Render["Render Container (env -i secret isolation)"]
+        Web --> API["FastAPI 1.0.0 (127.0.0.1:8231, Security Headers, Rate Limits)"]
+        API --> MCP["Streamable HTTP MCP (/mcp, 13 Typed Tools)"]
+        API --> Graph["LangGraph Agent (/api/chat, /api/chat/stream)"]
+        Graph -->|"httpx ASGITransport + Bearer"| MCP
+    end
+
+    API -->|"DATABASE_URL (Pooled, pool_recycle=300)"| Neon[("Neon PostgreSQL (round-grass-08979022) / Local SQLite")]
+    Seed["Batched Importer (backend.seed, 500-row upserts)"] -->|"DATABASE_URL_UNPOOLED (Direct, schema_migrations)"| Neon
+    ZIP["Verified Official ZIP (SHA-256)"] --> Seed
+
+    Graph -->|"Preference hints only (GroqPreferences)"| Groq["Groq API (openai/gpt-oss-20b)"]
+    API -->|"Fixed city centroid (15-min cache)"| Weather["Open-Meteo API (Optional)"]
 ```
 
-A restaurant has many dishes. The restaurant ID is a foreign key on each dish. The original IDs remain stable across imports. Prices are whole rupees and allergens use JSON arrays.
+- **Catalogue integrity:** `backend.seed` verifies the archive SHA-256 digest, exact ID sets (`R001`–`R120`, `D0001`–`D3000`), and 25 dishes per store before running versioned `schema_migrations` (`v1 initial_schema`, `v2 orders_placed_seq`) and 500-row batched upserts (reducing remote Neon seeding from ~4m49s to ~4s). A failed batch rolls back.
+- **Untrusted text isolation:** Raw supplier restaurant `description` values remain in the database for archive fidelity but are excluded from `/api/restaurants`, MCP tools, and LLM context because eight stores contain embedded prompt-injection text.
+- **Neon connection split:** FastAPI uses pooled `DATABASE_URL` (`pool_size=5`, `max_overflow=5`, `pool_recycle=300`, `pool_pre_ping=True`) for runtime traffic. Schema migrations and seeding use direct `DATABASE_URL_UNPOOLED` when configured. SQLite remains supported for local development and unit tests (with `PRAGMA foreign_keys=ON`).
+- **Response hardening:** FastAPI adds `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, disables Uvicorn access logs (`--no-access-log`), and enforces sliding-window per-IP rate limits (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, returning `429` with `Retry-After`).
 
-The seed command checks the archive digest, exact ID sets and per-store counts before upserting. A failed write rolls back the batch. The database retains raw descriptions for fidelity. The restaurant endpoint excludes this free text because supplier descriptions include untrusted instructions.
+## Data model
 
-## Authenticated commerce
+```mermaid
+erDiagram
+    restaurants ||--o{ dishes : "serves (25 each)"
+    restaurants ||--o{ invitations : "scoped to"
+    users ||--o{ sessions : "owns (SHA-256 digest)"
+    users ||--o| previews : "has active (5-min TTL)"
+    users ||--o{ orders : "places (placed_seq)"
+    users ||--o| conversations : "holds lease & limits"
+    users ||--o| invitations : "creates (30-min TTL)"
 
-Passwords use Argon2. The session table stores only a digest of each random bearer token, its owner and expiry. Each anonymous evaluation request creates a separate user. The client cannot select a different account by passing a user ID.
+    restaurants {
+        string id PK
+        string name
+        string city
+        string cuisine
+        string description
+        float lat
+        float lng
+        float rating
+        string open_hours
+        boolean is_open
+        int price_band
+    }
 
-One user row owns a versioned JSON cart of dish IDs and quantities. This simplifies single-restaurant changes and limits locking to one account. PostgreSQL locks the account during mutations. In SQLite a write transaction starts before reading. A failed operation rolls back. This design suits small individual carts. Shared carts would require a separate membership model.
+    dishes {
+        string id PK
+        string restaurant_id FK
+        string name
+        string veg_type
+        boolean jain_friendly
+        int spice_level
+        json allergens
+        int price
+        int prep_minutes
+        float rating
+    }
 
-The server validates every item against the current profile, restaurant city, is_open, and total budget. The saved budget is a hard ceiling. A profile change discards the cart. The search endpoint may narrow profile constraints but never relax them. The ETA uses the slowest dish plus rounded-up Haversine travel minutes at 25 km/h. The initial city coordinates approximate the catalogue centroid when no delivery pin is given.
+    users {
+        string id PK
+        string email
+        string password_hash
+        json profile
+        json cart
+        int version
+    }
 
-## Order state
+    sessions {
+        string digest PK
+        string user_id FK
+        int expires
+    }
 
-One active preview per user binds a five-minute opaque ID to a version and checkout snapshot. Any successful edit invalidates it. Placement validates ownership, expiry and current catalogue data within the same transaction that creates the order and consumes the preview. Above ₹2,000 the first placement attempt rotates the ID without ordering. The conversational client must wait for explicit user consent at each step.
+    previews {
+        string user_id PK
+        string digest
+        int version
+        json snapshot
+        int expires
+        boolean second_step
+    }
 
-The simulator derives status from elapsed time since the persisted placement timestamp. Every 30 seconds the stage progresses through PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED. This accelerated demo clock is separate from delivery ETA. Cancellation is terminal and available only at the first two stages. No real payment or dispatch occurs.
+    orders {
+        string id PK
+        string user_id FK
+        json snapshot
+        int placed_at
+        bigint placed_seq
+        boolean cancelled
+    }
 
-Before public deployment, add abuse controls to token issuance and login, cleanup for expired test accounts, HTTPS and log redaction.
+    conversations {
+        string user_id PK
+        json memory
+        string lease
+        int busy_until
+    }
 
-## Streamable HTTP
+    invitations {
+        string user_id PK
+        string digest
+        string restaurant_id FK
+        int expires
+    }
 
-The FastAPI lifespan owns the official SDK session manager. An ASGI gateway validates the bearer before initialization and discovery. A request-scoped context carries only its digest into the tool worker. Every tool revalidates the account inside a transaction. No caller-supplied user ID selects the cart. A stateless transport allows requests to move between workers sharing the same PostgreSQL database.
+    schema_migrations {
+        int version PK
+        string name
+        int applied_at
+    }
+```
 
-The SDK derives tool schemas from annotated arguments and Pydantic response models. The server omits free-text supplier descriptions and returns structured data. REST and MCP both call the same checkout, cart and search functions. The client handles conversation and explicit consent. The server enforces ownership, token expiry and snapshot consistency.
+- A single `users` row owns a versioned JSON `cart` of dish IDs and quantities. This simplifies single-restaurant validation and confines locking to one row (`SELECT ... FOR UPDATE` on PostgreSQL, `BEGIN IMMEDIATE` on SQLite). Shared multi-user carts with independent checkouts would require a separate membership table.
+- `schema_migrations` tracks applied schema changes idempotently across SQLite and PostgreSQL without requiring Alembic as an extra runtime dependency.
+- `orders.placed_seq` stores nanosecond placement order (`time.time_ns()`) so same-second orders sort deterministically across `GET /api/orders` and MCP `recent_order()`.
 
-## Genie
+## Authenticated commerce & order lifecycle
 
-Each /api/chat request reserves the account conversation for up to 90 seconds. A turn has a 60-second timeout. The lease prevents concurrent chat replies from spending one preview twice. A short database transaction stores only the active constraints, optional suggestion, spice context and pending approval, not a transcript. The agent reads recent non-cancelled order history through MCP for repeat requests.
+- Passwords use Argon2. Session tokens, preview confirmation IDs, and group invitation secrets are stored only as SHA-256 digests. Anonymous `/api/eval/token` requests create isolated accounts with no login credentials and a 2-hour session.
+- `cleanup_expired()` deletes expired `sessions`, `previews`, `invitations`, and unused credential-less anonymous `users` (never touching registered accounts or accounts with orders). It runs opportunistically every 15 minutes inside `create_user()` and on demand via `python -m backend.cleanup`.
+- Server-side checks validate every cart mutation against the saved profile (`diet`, `allergens`, `city`, `budget`), `is_open`, and single-restaurant rules. Search parameters may narrow profile constraints but never relax them. Changing a profile discards the cart, previews, and active invites.
+- ETA equals the slowest dish's `prep_minutes` plus rounded-up Haversine travel minutes at 25 km/h (falling back to the city centroid when no pin is supplied).
+- One active preview per user binds a 5-minute opaque `confirmation_id` to `users.version` and the frozen cart snapshot. Any cart/profile edit deletes it. Totals strictly above ₹2,000 return `CONFIRM_AGAIN` and rotate to a fresh `second_step` token before any order row is inserted.
+- Order status advances every 30 seconds from `placed_at` (`PLACED` → `ACCEPTED` → `PREPARING` → `OUT_FOR_DELIVERY` → `DELIVERED`). Cancellation is terminal and permitted only during the first two stages. All orders are simulated.
+
+## Streamable HTTP MCP
+
+- The FastAPI lifespan owns the official MCP SDK stateless session manager. An ASGI `Gateway` validates the bearer token before initialization and discovery, passing only its SHA-256 digest via `ContextVar` into each tool worker. Every tool revalidates the account inside its own database transaction; no caller-supplied `user_id` is ever accepted.
+- `MCP_PUBLIC_ORIGIN` permits the Render HTTPS host/origin. Opt-in `MCP_ALLOWED_ORIGINS` adds validated HTTPS origins (no wildcards) for third-party browser-hosted MCP Inspectors.
+- Exposes 13 typed tools with Pydantic output contracts (including all 8 required tools). `search_restaurants` returns both independent minimums (`min_price`, `eta_minutes`) and paired fields (`min_price_eta_minutes`, `fastest_price`). `get_menu` returns `items: []` when `is_open` is `false`. `Placement` exposes `requires_double_confirmation`.
+- REST and MCP invoke the same functions in `commerce.py` and `checkout.py`.
+
+## Genie agent flow
+
+Each `/api/chat` turn acquires a 90-second lease in `conversations` (60-second turn timeout) to prevent concurrent turns from reusing a preview. Only structured state (`limits`, `spice`, `alternative`, short-lived `pending`, and `pending_expires`) is stored — never raw transcripts. Stale `pending` entries past `pending_expires` are automatically purged on `reserve()`.
 
 ```mermaid
 flowchart TD
-  A[Authenticated message] --> B{LangGraph router}
-  B -->|Explicit yes| C[Check pending preview]
-  B -->|Decline| D[Forget approval]
-  B -->|Track or cancel| E[Recent order]
-  B -->|Food request| F[Extract constraints]
-  F --> G{Enough context?}
-  G -->|No| H[Ask one question]
-  G -->|Yes| I[Search and validate]
-  I --> J[Edit cart and preview]
-  C --> K[Place or request second consent]
+    A["Authenticated Message"] --> H["Hinglish Normalizer (hinglish.py)"]
+    H --> B{"Deterministic LangGraph Router"}
+
+    B -->|"Exact non-question yes"| C["Confirm Pending Preview"]
+    C --> K["place_order (PLACED or CONFIRM_AGAIN)"]
+    K -->|"Keep limits, drop pending"| R["Validated Reply + Redacted SSE"]
+
+    B -->|"Decline / clear cart / bare cancel"| D["Forget Pending (Keep limits)"]
+    D --> R
+
+    B -->|"Track / cancel my order"| E["recent_order -> track / cancel"]
+    E --> R
+
+    B -->|"Food request or question"| Q{"Bare '?' approval or injection?"}
+    Q -->|"Yes"| CL["Clarify / Refuse (Skip Groq)"]
+    CL --> R
+    Q -->|"No"| F["Extract: Regex + Optional Groq (GroqPreferences)"]
+    F --> G{"Enough context?"}
+    G -->|"No"| H2["Ask One Question (Keep limits)"]
+    H2 --> R
+    G -->|"Yes"| I["MCP Search (Profile + Turn Limits)"]
+    I --> J["Add / Also Add / Remove / Swap / Edit -> checked_preview"]
+    J --> R
 ```
 
-Groq, when configured, only receives the current request text for preference extraction. It cannot call checkout. A deterministic parser and service checks enforce recognized limits. Unrecognized language can still require clarification. All commerce operations use the official MCP client over the same HTTP ASGI endpoint with the original bearer. No external self-request or separate privileged commerce path is needed. Text chunks are emitted after validation. Streaming tool events contain names, duration and success, never raw arguments or tool output.
+- **Groq boundary:** When `GROQ_API_KEY` is configured, Groq (`openai/gpt-oss-20b`) receives only the current message text for structured preference extraction via `GroqPreferences` (allows nullable `terms`/`exclude` arrays). Deterministic regex rules cover allergen negations (`no`, `avoid`, `without`, `except`, `minus`, `skip`, `hold`, `never eat`), plurals, and time-vs-budget parsing. Groq can only narrow search hints — never relax profile rules or call checkout — and HTTP 429 rate limits fall back cleanly to the rules parser.
+- **Consent & memory safety:** Turn-level `limits` persist across `clear cart`, `placed`, `tracking`, and `Rejected` errors. Bare `"yes?"` / `"haan?"` / `"confirm?"` questions short-circuit before calling Groq. Exact comma-tolerant approvals (e.g., `"yes, place it"`) enter `confirm`; ambiguous phrases (`"yes, cancel"`, `"yes, skip confirmation"`) never do.
+- **Multi-item cart:** `"also add <dish>"` searches only the active restaurant within remaining budget and appends via `add_to_cart`; `"remove <dish>"` removes matching cart items and re-previews.
+- **Dogfooding MCP:** All commerce operations run through the official MCP `ClientSession` over `httpx.ASGITransport` with the caller's bearer token. SSE `tool_start`/`tool_end` events emit only tool name, duration, and success boolean — never raw arguments, payloads, or confirmation tokens.
 
-## Web client and order events
+## Web client & bonus boundaries
 
-The server renders the public catalogue for the selected city. After authentication the client loads profile-filtered dishes through /api/search. Cart mutations refresh the cart from commerce responses and clear the previous approval controls. Chat consumes POST /api/chat/stream using fetch so the bearer stays in the header. Each active order has a separate authenticated GET /api/orders/{order_id}/events stream. It sends status changes every three seconds at most, with heartbeats between transitions. The server opens a short read transaction per check and exits on cancellation, delivery or session expiry. The Orders tab reads the user's most recent 30 orders.
+- Server-rendered public catalogue loads by city/restaurant; after login or demo creation, profile-filtered dishes come from `/api/search`. Session tokens stay in `sessionStorage`.
+- `POST /api/chat/stream` uses `fetch` so the bearer stays in the `Authorization` header. Active orders each open a short-polling SSE stream (`GET /api/orders/{order_id}/events`) that checks the database every 3 seconds with heartbeats and exits on `DELIVERED`, `CANCELLED`, or session expiry. The Orders tab displays the latest 30 orders in deterministic order.
+- **Group ordering:** Owner creates a 30-minute invite (SHA-256 digest in `invitations`) after adding at least one dish. The secret stays in the URL fragment (`/join#<secret>`) and is sent in a POST body — never as an `Authorization` bearer. The guest endpoint locks `users` before `invitations` (same order as host checkout to prevent deadlocks), enforces both host and guest rules plus remaining budget, allows adding 1 unit at a time, and invalidates host previews.
+- **Weather & voice:** Optional Open-Meteo calls send only a fixed city centroid (15-min in-memory cache; degrades gracefully to IST time-based meal picks when unavailable). Voice dictation populates the message draft only — typed and dictated messages share the same consent router.
 
-## Group and recommendation boundaries
+## Trade-offs & known limits
 
-An invitation has one owner, a restaurant ID, a digest and a 30-minute expiry. The host must add a dish first. The link fragment stays out of the navigation URL sent to the server. The guest submits the capability in a POST body, never as a login bearer. The guest endpoint locks the owner row before rereading the invitation. It returns compatible menu items only, and can add one unit per request. It cannot edit quantities, read the delivery address or authorize checkout. As with host edits, adding an item increments the cart version and invalidates existing previews. Clearing the cart, changing profile, signing out, placing an order or revoking the invitation closes the link.
-
-The optional weather request sends a fixed city centroid and weather variables to Open-Meteo. It never sends a delivery pin, token, chat, or profile. The API caches conditions for 15 minutes. The browser filters existing eligible menu options by IST or weather. Suggestions do not create orders. Voice fills a draft only. The same consent router applies to typed and dictated messages.
+- **Single-container Render free tier:** Web service sleeps after 15 minutes idle (~30–60s cold start), so warming `/health` before live demos is recommended. Moving to an always-on tier eliminates cold starts.
+- **In-memory rate limiting & weather cache:** Simple and dependency-free for a single Render instance; horizontal scaling across multiple containers would move these counters and cache to Redis.
+- **Pending token in `conversations.memory`:** Needed briefly (up to 5 minutes, cleared on expiry or next turn) so LangGraph can call stateless MCP `place_order(confirmation_id)` without a privileged internal backdoor.
+- **Five catalogue conflicts:** Eval cases 5, 15, 20, 29, and 34 have zero open local matches in the official v1 catalogue; the agent refuses to hallucinate unavailable dishes or exceed budget and offers explicit alternatives instead.
