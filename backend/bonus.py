@@ -88,8 +88,9 @@ async def weather(city: str):
     if city in _weather and now < _weather[city][0]:
         return _weather[city][1]
     lat, lng = auth.CENTRES[city]
-    try:
-        async with httpx.AsyncClient(timeout=4) as http:
+    headers = {"User-Agent": "TwiggyGenie/1.0 (https://github.com/Shanu1110/twiggy-genie)"}
+    async with httpx.AsyncClient(timeout=8, headers=headers) as http:
+        try:
             response = await http.get("https://api.open-meteo.com/v1/forecast", params={
                 "latitude": lat, "longitude": lng, "current": "temperature_2m,precipitation"})
             response.raise_for_status()
@@ -100,5 +101,20 @@ async def weather(city: str):
             result = {"celsius": temp, "rain_mm": rain}
             _weather[city] = (now + 900, result)
             return result
-    except (httpx.HTTPError, KeyError, ValueError, TypeError):
-        return {"unavailable": True}
+        except (httpx.HTTPError, KeyError, ValueError, TypeError):
+            pass
+        # Shared cloud egress IPs can be rate-limited by Open-Meteo; fall back to MET Norway.
+        try:
+            response = await http.get("https://api.met.no/weatherapi/locationforecast/2.0/compact",
+                                      params={"lat": lat, "lon": lng})
+            response.raise_for_status()
+            entry = response.json()["properties"]["timeseries"][0]["data"]
+            temp = float(entry["instant"]["details"]["air_temperature"])
+            rain = float(entry.get("next_1_hours", {}).get("details", {}).get("precipitation_amount", 0.0))
+            if not (math.isfinite(temp) and math.isfinite(rain)):
+                raise ValueError
+            result = {"celsius": temp, "rain_mm": rain, "source": "MET Norway"}
+            _weather[city] = (now + 900, result)
+            return result
+        except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError):
+            return {"unavailable": True}

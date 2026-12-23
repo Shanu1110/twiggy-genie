@@ -35,7 +35,7 @@ The importer checks the SHA-256 of the official archive. For offline use, put th
 
 For a test login choose **Try a demo order** and **Start demo**. For persistent history create a separate account with a unique email and password. No shared login is required.
 
-SQLite is the default for local development. For PostgreSQL, export DATABASE_URL as shown in .env.example before running both seed and server. The app reads process variables directly. Tests use a temporary SQLite database unless TEST_DATABASE_URL points to a dedicated disposable PostgreSQL database. Never use production credentials for tests.
+SQLite is the default for local development. Production runs on persistent **Neon PostgreSQL** (`round-grass-08979022`): set pooled `DATABASE_URL` for FastAPI (`pool_size=5`, `max_overflow=5`, `pool_recycle=300`) and optional direct `DATABASE_URL_UNPOOLED` for seeding and versioned `schema_migrations` (`v1 initial_schema`, `v2 orders_placed_seq`). The app reads process variables directly. Tests use a temporary SQLite database unless `TEST_DATABASE_URL` points to a dedicated disposable PostgreSQL database. Never use production credentials for tests. Run `python -m backend.cleanup` to purge expired sessions, previews, invitations, and unused anonymous accounts on demand (it also runs opportunistically every 15 minutes). Auth and eval endpoints enforce per-IP sliding-window limits (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`).
 
 ## Try a simulated order
 
@@ -100,7 +100,9 @@ Run `python -m evals.run` after seeding. The runner creates isolated SQLite data
 
 [Public test log](https://github.com/Shanu1110/twiggy-genie/actions/runs/50974015779) · [Docker and PostgreSQL checks](https://github.com/Shanu1110/twiggy-genie/actions/runs/50974649127)
 
-The public test ran against Render revision `f5ad9c2`. All 17 SDK checks passed. The client discovered 13 tools, including the eight required ones. Desktop and mobile Chrome both completed checkout, cancellation and refresh. The guest flow used an independent browser context. Speech callbacks and the weather response were simulated. Live Groq, the shared cart, and order status streaming were exercised over HTTPS.
+The public test initially ran against Render revision `f5ad9c2`. All 17 SDK checks passed. The client discovered 13 tools, including the eight required ones. Desktop and mobile Chrome both completed checkout, cancellation and refresh. The guest flow used an independent browser context. Speech callbacks and the weather response were simulated. Live Groq, the shared cart, and order status streaming were exercised over HTTPS.
+
+Later on 22 Dec 2026, Render revision `73ce4f6` (backed by persistent **Neon PostgreSQL**) passed CI (`postgres`), health & security headers (`nosniff`, `no-referrer`), live Groq multi-item chat (`preview 1 -> 2 -> 1`), paired MCP `search_restaurants` fields, closed-store empty `get_menu`, direct Neon order verification, and **`18/18` public `tests/test_mcp.py`** checks over HTTPS.
 
 | Hosted metric | Observed |
 |---|---:|
@@ -116,7 +118,7 @@ Case 4 used the deterministic fallback and asked for clarification. The same fiv
 
 ## Verification
 
-CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions. These are catalogue tests. Agent assertions run separately from the API tests.
+CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions, plus auth rate limiting, cleanup, versioned migrations, same-second order sequencing, MCP contract/injection/allergen tests, and multi-item chat (**247 passed** locally). Agent assertions run separately from the API tests.
 
 ## AI usage log
 

@@ -25,7 +25,9 @@ Use a disposable account. Keep the token out of version control, screenshots and
 | remove_from_cart | dish_id |
 | clear_cart | No arguments. |
 | preview_order | No arguments. Show the returned summary and wait for consent. |
-| place_order | confirmation_id from the latest preview. CONFIRM_AGAIN needs another user approval and the new ID. Only PLACED indicates success. |
+| place_order | confirmation_id from the latest preview. CONFIRM_AGAIN needs another user approval and the new ID. Only PLACED indicates success. Exposes `requires_double_confirmation`. |
+| recent_order | No arguments. Returns the caller's latest non-cancelled order (deterministic ordering) for tracking or repeat requests. |
+| replace_cart_item | `old_dish_id`, `dish_id`, `quantity`. Atomically swaps a single-item cart, preserving it if the replacement is invalid. |
 | track_order | order_id from placement |
 | cancel_order | order_id while PLACED or ACCEPTED |
 
