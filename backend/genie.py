@@ -143,8 +143,14 @@ def build_graph(tool):
             preferred = {"dish_id": trying[0], "quantity": trying[1]}
         elif usual:
             last = (await tool("recent_order"))["order"]
-            if not last or len(last["items"]) != 1:
-                return answer("clarify", "Which previous dish should I order?", memory)
+            if not last or not last["items"]:
+                return answer("clarify", "I couldn’t find a previous order to repeat. What would you like to try?", memory)
+            if len(last["items"]) > 1:
+                if current:
+                    return answer("clarify", "Clear your cart first to repeat your last multi-item order.", memory, cart=cart)
+                for item in last["items"]:
+                    await tool("add_to_cart", dish_id=item["dish_id"], quantity=item["quantity"])
+                return await checked_preview(memory)
             preferred = last["items"][0]
         else:
             preferred = None

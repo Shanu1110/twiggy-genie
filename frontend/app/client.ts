@@ -6,7 +6,7 @@ export type Profile = {city:string; diet:keyof typeof diets; allergens:string[];
 export type Dish = {id:string; name:string; price:number; veg_type:string; spice_level:number;
   allergens:string[]; eta_minutes?:number; prep_minutes:number; jain_friendly:boolean};
 export type Store = {id:string; name:string; cuisine:string; rating:number; items?:Dish[]};
-export type Cart = {restaurant_id:string|null; total:number; eta_minutes:number;
+export type Cart = {restaurant_id:string|null; total:number; eta_minutes:number; address?:string; city?:string;
   items:{dish_id:string; name:string; quantity:number; price:number; allergens:string[]}[]};
 export type Order = Cart & {order_id:string; status:string; placed_at?:number};
 export type Step = {name:string; ok?:boolean; ms?:number};

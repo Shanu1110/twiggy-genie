@@ -193,3 +193,18 @@ def test_expired_pending_dropped_on_reserve(api):
     uid, mem = chat.reserve(api.app.state.db, auth.digest(token), "test-lease")
     chat.finish(api.app.state.db, uid, "test-lease", mem)
     assert "pending" not in mem and mem["limits"] == {"exclude": ["peanut"]}
+
+
+def test_multi_item_usual_reorder(api):
+    h = user(api, budget=2500)
+    first = say(api, h, "spicy masala dosa")
+    assert first["kind"] == "preview"
+    second = say(api, h, "also add gulab jamun")
+    if second["kind"] == "alternative":
+        second = say(api, h, "also add idli")
+    assert second["kind"] == "preview" and len(second["cart"]["items"]) == 2
+    assert say(api, h, "yes")["kind"] == "placed"
+    repeated = say(api, h, "my usual")
+    assert repeated["kind"] == "preview"
+    assert len(repeated["cart"]["items"]) == 2
+    assert repeated["cart"]["total"] == second["cart"]["total"]
