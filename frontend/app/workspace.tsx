@@ -1,14 +1,14 @@
 "use client";
 
 import {useEffect,useRef,useState} from "react";
-import {ArrowUp,ArrowUpRight,Check,CircleUserRound,Clock3,Compass,Flame,History,Leaf,MapPin,MessageCircle,Moon,Settings2,ShoppingBag,Sparkles,Sun,X} from "lucide-react";
+import {ArrowUp,ArrowUpRight,Check,CircleUserRound,Clock3,Compass,Flame,History,Leaf,MapPin,MessageCircle,Moon,Settings2,ShieldCheck,ShoppingBag,Sparkles,Sun,Wallet,X} from "lucide-react";
 import {api,request,events,diets,initialProfile,empty,Cart,Profile,Store,Order,Reply,Step} from "./client";
 import {Voice,Group,Picks} from "./bonus";
 import {Account,Mode} from "./profile";
 import {Basket,Explorer,Tracking} from "./panels";
 
 type Tab="Genie"|"Explore"|"Orders";
-type Message={user?:boolean;text:string;tools?:Step[];kind?:string};
+type Message={user?:boolean;text:string;tools?:Step[];kind?:string;cart?:Cart};
 const nav = {Genie:MessageCircle,Explore:Compass,Orders:History};
 const prompts = [
   ["Something spicy","Spicy vegetarian food under ₹300"],
@@ -37,11 +37,18 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
   const [input,setInput]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  const [toast,setToast]=useState("");
   const [drawer,setDrawer]=useState(false);
   const dialog=useRef<HTMLDialogElement>(null);
   const bottom=useRef<HTMLDivElement>(null);
+  const toastTimer=useRef<number|undefined>(undefined);
   const action=useRef(false);
 
+  function notify(text:string){
+    setToast(text);
+    if(toastTimer.current)window.clearTimeout(toastTimer.current);
+    toastTimer.current=window.setTimeout(()=>setToast(""),2600);
+  }
   function modal(next:Mode) {
     if(action.current) return;
     setMode(next);setError("");setDrawer(false);dialog.current?.showModal();
@@ -70,7 +77,10 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
     setDark(localStorage.getItem("twiggy.theme")==="dark");
     const t=sessionStorage.getItem(key);
     if(t) void run(async()=>{await hydrate(t)});
-    return ()=>window.removeEventListener("session-expired",expired);
+    return ()=>{
+      window.removeEventListener("session-expired",expired);
+      if(toastTimer.current)window.clearTimeout(toastTimer.current);
+    };
   },[]);
   useEffect(()=>{
     if(tab==="Genie" && messages.length) bottom.current?.scrollIntoView({block:"nearest"});
@@ -151,7 +161,18 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
       const c=quantity===undefined ? await api<Cart>("cart/items",token,"POST",{dish_id:id}) :
         await api<Cart>("cart/items/"+id,token,quantity?"PUT":"DELETE",quantity?{quantity}:undefined);
       setCart(c);setPending("");
-      if(quantity===undefined && window.matchMedia("(max-width: 800px)").matches) setDrawer(true);
+      if(quantity===undefined){
+        const added=c.items.find(i=>i.dish_id===id);
+        if(added) notify("Added "+added.name+" · ₹"+c.total);
+        if(window.matchMedia("(max-width: 800px)").matches) setDrawer(true);
+      }
+    });
+  }
+  function clearAll() {
+    if(!token) return;
+    void run(async()=>{
+      const c=await api<Cart>("cart",token,"DELETE");
+      setCart(c);setPending("");notify("Cart cleared");
     });
   }
   function send(text:string) {
@@ -183,7 +204,7 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
             setOrders(prev=>[order,...prev.filter(o=>o.order_id!==order.order_id)]);
             if(r.kind==="placed") setCart(empty);
           }
-          setMessages(prev=>[...prev,{text:r.reply,kind:r.kind,tools:r.tools}]);
+          setMessages(prev=>[...prev,{text:r.reply,kind:r.kind,tools:r.tools,cart:r.cart}]);
           setSteps([]);setPartial("");
         }
       });
@@ -195,12 +216,22 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
     void run(async()=>{
       const result=await api<Order>("orders/"+o.order_id+"/cancel",token,"POST");
       setOrders(prev=>prev.map(x=>x.order_id===o.order_id?result:x));
+      notify("Order cancelled");
     });
   }
   const active=stores.find(s=>s.id===selected);
+  const cartStoreName=stores.find(s=>s.id===cart.restaurant_id)?.name;
   const latest=orders[0];
+  const usual=orders.find(o=>o.status!=="CANCELLED" && o.items.length>0);
   const notice=error && <p role="alert" className="error">{error}</p>;
   const ready=!!token;
+  const lastMsg=messages.at(-1);
+  const lastPreviewIdx=pending ? messages.reduce((acc,m,i)=>m.kind==="preview"||m.kind==="confirm_again"?i:acc,-1) : -1;
+  const followups=pending
+    ? ["Make it two","Something less spicy","Clear cart"]
+    : lastMsg?.kind==="alternative"
+      ? ["Try alternative","Something spicy under 300","Clear cart"]
+      : [];
   return <div className={"shell"+(dark?" dark":"")}>
     <header><div className="wrap bar">
       <button className="brand" onClick={()=>openTab("Genie")}><span><Sparkles size={20}/></span>twiggy <i>genie</i></button>
@@ -208,13 +239,14 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
         const Icon=nav[n];return <button key={n} aria-current={tab===n?"page":undefined} onClick={()=>openTab(n)}><Icon size={17}/>{n}</button>
       })}</nav>
       <div className="actions">
+        <button className="loc-pill" onClick={()=>modal(ready?"profile":"demo")}>
+          <MapPin size={15}/><span>{profile.city}</span>{ready && <em className="num">· ₹{profile.budget}</em>}<Settings2 size={13}/>
+        </button>
         <button className="icon" aria-label="Toggle theme" onClick={()=>{localStorage.setItem("twiggy.theme",dark?"light":"dark");setDark(!dark)}}>{dark?<Sun/>:<Moon/>}</button>
-        <button className="icon mobile" aria-label="Open cart" onClick={()=>setDrawer(true)}><ShoppingBag/>{cart.items.length>0 && <b>{cart.items.length}</b>}</button>
+        <button className="icon mobile" aria-label="Open cart" onClick={()=>setDrawer(true)}><ShoppingBag/>{cart.items.length>0 && <b className="num">{cart.items.length}</b>}</button>
         <button className="outline" disabled={busy} onClick={()=>modal(ready?"profile":"login")}><CircleUserRound size={17}/>{ready?"Profile":"Sign in"}</button>
       </div>
     </div></header>
-    <div className="wrap location"><button onClick={()=>modal(ready?"profile":"demo")}><MapPin size={17}/>{profile.city}<Settings2 size={14}/></button>
-      <span>{ready?diets[profile.diet]+" · ₹"+profile.budget+" limit":"Demo available"}</span><small>Simulated orders</small></div>
     <main className="wrap">
       <section className="main">
         {!drawer && !dialog.current?.open && notice}
@@ -225,51 +257,96 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
         <>
           {!messages.length?<div className="intro">
             <section className="hero">
-              <div className="eyebrow"><Sparkles size={16}/> Twiggy Genie</div>
+              <div className="eyebrow"><Sparkles size={14}/> Twiggy Genie</div>
               <h1>What are you<br/><em>craving?</em></h1>
               <p>Tell me your budget, your cravings and what to leave out.</p>
               <button className="coral" onClick={()=>ready?openTab("Explore"):modal("demo")}>{ready?"Explore menus":"Try a demo order"} <ArrowUpRight size={17}/></button>
               <div className="art" aria-hidden="true"><div className="orbit"/><div className="plate"><div className="rice"/><div className="curry"/><div className="dal"/><div className="roti"/><div className="chutney"/><div className="lime"/></div></div>
             </section>
-            {ready && !cart.items.length && <Picks key={profile.city} city={profile.city} stores={stores} busy={busy} add={change}/>}
+            {ready && !cart.items.length && <div className={"quick-row"+(usual?" two":"")}>
+              {usual && <section className="panel usual">
+                <div className="between">
+                  <div><strong><History size={16}/> Your usual</strong>
+                    <small className="num">{usual.items.map(i=>i.quantity+" × "+i.name).join(", ")} · ₹{usual.total}</small></div>
+                  <button className="outline" disabled={busy} onClick={()=>send("my usual")}>Reorder <ArrowUpRight size={15}/></button>
+                </div>
+              </section>}
+              <Picks key={profile.city} city={profile.city} stores={stores} busy={busy} add={change}/>
+            </div>}
             <h3>Try asking Genie</h3><div className="prompts">
               {prompts.map(([title,query],i)=>{const Icon=[Flame,Leaf,Clock3][i];return <button className={"panel tint"+i} key={title} onClick={()=>send(query)} disabled={busy}><span className="between"><Icon size={20}/><ArrowUpRight size={16}/></span><strong>{title}</strong><small>{query}</small></button>})}
             </div>
           </div>:<div className="conversation" aria-live="polite">
-            {messages.map((m,i)=><div key={i} className={m.user?"mine":"theirs"}>
-              {!m.user && <b><Sparkles size={16}/> Genie</b>}
-              <div>{m.text}</div>
-              {!!m.tools?.length && <details><summary>{m.tools.length} tool calls</summary>{m.tools.map((t,j)=><small key={j}>{t.ok?"✓":"×"} {t.name} · {t.ms} ms</small>)}</details>}
-            </div>)}
-            {busy && <div className="thinking">{partial || steps.at(-1)?.name.replaceAll("_"," ") || "Thinking"}…</div>}
-            {pending && <div className="approval"><button disabled={busy} className="primary" onClick={()=>send("yes")}><Check size={17}/>{pending==="confirm_again"?"Confirm again":"Yes, place order"}</button>
-              <button className="outline" disabled={busy} onClick={()=>send("no")}>No, keep cart</button></div>}
-            {latest && <button className="link" onClick={()=>openTab("Orders")}><Clock3 size={16}/>Order · {latest.status.toLowerCase().replaceAll("_"," ")} <Chevron/></button>}
+            {messages.map((m,i)=>{
+              const isPreview=(m.kind==="preview"||m.kind==="confirm_again") && m.cart && m.cart.items.length>0;
+              const showApprove=isPreview && i===lastPreviewIdx;
+              const previewStore=m.cart?.restaurant_id ? stores.find(s=>s.id===m.cart!.restaurant_id)?.name : undefined;
+              return <div key={i} data-kind={m.kind} className={m.user?"mine":"theirs"}>
+                {!m.user && <b><Sparkles size={15}/> Genie</b>}
+                {isPreview ? <div className="receipt">
+                  <div className="between">
+                    <strong>{previewStore || "Order preview"}</strong>
+                    <span className="eta-pill num"><Clock3 size={12}/> {m.cart!.eta_minutes} min</span>
+                  </div>
+                  {m.kind==="confirm_again" && <p className="confirm-warn">Total exceeds ₹2,000 — please confirm again.</p>}
+                  <div className="receipt-items">
+                    {m.cart!.items.map(item=><div className="between" key={item.dish_id}>
+                      <span>{item.quantity} × {item.name}</span><b className="num">₹{item.price*item.quantity}</b>
+                    </div>)}
+                  </div>
+                  <div className="between receipt-total">
+                    <strong>Total</strong><strong className="num">₹{m.cart!.total}</strong>
+                  </div>
+                  {m.cart!.address && <small>Deliver to {m.cart!.address}{m.cart!.city?", "+m.cart!.city:""}</small>}
+                  {showApprove && <div className="approval">
+                    <button disabled={busy} className="primary" onClick={()=>send("yes")}><Check size={17}/>{pending==="confirm_again"?"Confirm again":"Yes, place order"}</button>
+                    <button className="outline" disabled={busy} onClick={()=>send("no")}>No, keep cart</button>
+                  </div>}
+                </div> : <div>{m.text}</div>}
+                {(m.kind==="placed" || m.kind==="tracking") && latest && <button className="link inline-order" onClick={()=>openTab("Orders")}><Clock3 size={14}/>Track order · {latest.status.toLowerCase().replaceAll("_"," ")} <Chevron/></button>}
+                {!!m.tools?.length && <details><summary>{m.tools.length} tool calls</summary><div className="tool-trail">{m.tools.map((t,j)=><span key={j} className={"tool-chip"+(t.ok?"":" fail")}>{t.ok?"✓":"×"} {t.name} <em className="num">{t.ms}ms</em></span>)}</div></details>}
+              </div>;
+            })}
+            {busy && <div className="thinking"><span className="dots" aria-hidden="true"><i/><i/><i/></span>{partial || steps.at(-1)?.name.replaceAll("_"," ") || "Thinking"}</div>}
+            {!busy && followups.length>0 && <div className="followups">{followups.map(q=><button key={q} className="filter-chip" onClick={()=>send(q)}>{q}</button>)}</div>}
             <div ref={bottom}/>
           </div>}
           <div className="composer"><form onSubmit={e=>{e.preventDefault();send(input)}}>
             <input aria-label="Message Genie" placeholder="Ask Genie…" value={input} maxLength={800} onChange={e=>setInput(e.target.value)}/>
             <Voice setInput={setInput} read={read} setRead={setRead} busy={busy}/>
             <button className="primary icon" aria-label="Send message" disabled={busy||!input.trim()}><ArrowUp/></button>
-          </form><small>Check dictated text before sending. Your browser may process audio online.</small></div>
+          </form><small>Check dictated text before sending · Simulated orders only</small></div>
         </>}
       </section>
       {drawer && <button className="scrim" aria-label="Dismiss cart" onClick={()=>setDrawer(false)}/>}
       <aside className={drawer?"visible":""}>
         <button className="mobile icon close" aria-label="Close cart" onClick={()=>setDrawer(false)}><X/></button>
         {drawer && notice}
-        <Basket cart={cart} budget={profile.budget} busy={busy} change={change} ready={ready} pending={!!pending}
-          open={()=>openTab("Explore")} review={()=>pending?openTab("Genie"):send("review cart")}/>
-        {ready && <Group key={token} token={token} cart={cart} busy={busy} onUpdate={next=>{
-          setCart(next);setPending("");setMessages(prev=>[...prev,{text:"Your cart changed. Review it again before confirming."}]);
-        }}/>}
-        {latest && tab!=="Orders" && <Tracking order={latest} busy={busy} cancel={()=>cancel(latest)}/>}
-        <button className="panel prefs" onClick={()=>modal(ready?"profile":"demo")}>
-          <div className="between"><strong><Leaf size={17}/> Food preferences</strong><Settings2 size={16}/></div>
-          <small>{ready?diets[profile.diet]+" · "+(profile.allergens.length?"Excludes "+profile.allergens.join(", "):"No exclusions saved"):"Set your diet, allergens and budget"}</small>
-        </button>
+        {!ready ? <section className="panel safety-card">
+          <div className="eyebrow"><ShieldCheck size={14}/> Server-enforced safety</div>
+          <h2>Order with guardrails</h2>
+          <ul>
+            <li><Leaf size={16}/><span><b>Allergen & diet locked</b><small>Filtered server-side on every menu and cart edit.</small></span></li>
+            <li><Wallet size={16}/><span><b>Hard budget cap</b><small>Your saved limit can never be exceeded by prompts.</small></span></li>
+            <li><Check size={16}/><span><b>Explicit confirmation</b><small>Double confirmation required above ₹2,000.</small></span></li>
+          </ul>
+          <button className="primary wide" onClick={()=>modal("demo")}>Start demo <ArrowUpRight size={16}/></button>
+        </section> : <>
+          <Basket cart={cart} storeName={cartStoreName} budget={profile.budget} busy={busy} change={change} clearAll={clearAll} ready={ready} pending={!!pending}
+            open={()=>openTab("Explore")} review={()=>pending?openTab("Genie"):send("review cart")}/>
+          <Group key={token} token={token} cart={cart} busy={busy} onUpdate={next=>{
+            setCart(next);setPending("");setMessages(prev=>[...prev,{text:"Your cart changed. Review it again before confirming."}]);
+          }}/>
+          {latest && tab!=="Orders" && <Tracking order={latest} busy={busy} cancel={()=>cancel(latest)}/>}
+          <button className="panel prefs" onClick={()=>modal("profile")}>
+            <div className="between"><strong><Leaf size={17}/> Food preferences</strong><Settings2 size={16}/></div>
+            <small>{diets[profile.diet]+" · ₹"+profile.budget+" · "+(profile.allergens.length?"Excludes "+profile.allergens.join(", "):"No exclusions saved")}</small>
+          </button>
+        </>}
       </aside>
     </main>
+    <footer className="wrap foot"><small>Twiggy Genie · All orders and delivery states are simulated.</small></footer>
+    {toast && <div className="toast" role="status" aria-live="polite">{toast}</div>}
     <dialog ref={dialog} aria-labelledby="dialog-title" onClose={()=>setError("")}>
       <button className="icon close" aria-label="Close" onClick={()=>dialog.current?.close()}><X/></button>
       <Account key={mode} mode={mode} setMode={setMode} profile={profile} busy={busy} submit={submit} hasItems={!!cart.items.length}
@@ -279,4 +356,4 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
   </div>;
 }
 
-function Chevron(){return <ArrowUpRight size={15}/>}
+function Chevron(){return <ArrowUpRight size={14}/>}
