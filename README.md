@@ -38,7 +38,7 @@ twiggy-genie/
 ├── evals/                    # Reproducible 40-case evaluator & committed results
 │   ├── run.py                # Key-free rules or --groq (--delay) runner
 │   └── results/              # rules.json & paced groq.json snapshots
-├── tests/                    # 284 unit, integration, guardrail, bonus & MCP SDK tests
+├── tests/                    # 288 unit, integration, guardrail, bonus & MCP SDK tests
 ├── deploy/start.sh           # Non-root container boot with env -i secret isolation
 ├── docs/MCP_SETUP.md         # MCP Inspector setup & all 13 tool contracts
 ├── .github/workflows/        # CI pipeline (PostgreSQL, pytest, evals, Docker, Chrome)
@@ -121,7 +121,7 @@ The frontend proxies /api, /mcp and /health through Next.js. Set API_ORIGIN befo
 
 After reseeding and starting the API, use a fresh bearer from /api/eval/token. POST /api/chat with `{"message":"something spicy under 300"}`. Read the preview before sending a separate yes. Try “also add gulab jamun”, “remove gulab jamun”, “make it two”, “swap it for something less spicy”, “review cart”, “no”, “clear cart”, “track”, “my usual” or “cancel my order”. Each account has one shared cart and conversation. Use /api/chat/stream for server-sent tool_start, tool_end, delta, result and error events. Tool events arrive during execution. Text chunks come from the validated response after the graph finishes.
 
-Without a key, a deterministic English parser handles common requests. Pre-LLM checks (`backend/guardrails.py`) act as a quota/UX filter (on top of the deterministic security invariants in `commerce.py` and `checkout.py`): they strip invisible Unicode characters and filter obvious prompt-injection, story/roleplay, prompt-extraction, and off-topic requests before Groq is called, while a Layer 2 `is_food_request` gate discards hints on unrelated prompts; deterministic cart edits (`double it`, `my usual`, `"make it ten"`, `"10 kar do"`) bypass Groq so missing cart context cannot trigger false `off_topic` refusals. To enable Groq, set GROQ_API_KEY in the backend process environment and restart. The default GROQ_MODEL is openai/gpt-oss-20b. This sends the food request text to Groq for structured extraction. Avoid personal information in messages. Live verification against `openai/gpt-oss-20b` validated all 35 extraction-eligible eval cases (`GroqPreferences` allows nullable `terms` and `exclude` arrays), scoring 35/40 with 0 violations and an estimated $0.0039 total token spend (11,689 input / 5,331 output tokens); free-tier HTTP 429 rate limits fall back cleanly to the deterministic rules parser. Responses report rules, groq or fallback in usage when extraction runs.
+Without a key, a deterministic English parser handles common requests. Pre-LLM checks (`backend/guardrails.py`) act as a quota/UX filter (on top of the deterministic security invariants in `commerce.py` and `checkout.py`): they strip invisible Unicode characters and filter obvious prompt-injection, story/roleplay, prompt-extraction, and off-topic requests before Groq is called, while a Layer 2 `is_food_request` gate discards hints on unrelated prompts; deterministic cart edits (`double it`, `my usual`, `"make it ten"`, `"10 kar do"`) bypass Groq so missing cart context cannot trigger false `off_topic` refusals. To enable Groq, set GROQ_API_KEY in the backend process environment and restart. The default GROQ_MODEL is openai/gpt-oss-20b. This sends the food request text to Groq for structured extraction. Avoid personal information in messages. Live verification against `openai/gpt-oss-20b` validated all 35 extraction-eligible eval cases (`GroqPreferences` allows nullable `terms` and `exclude` arrays), scoring 35/40 with 0 violations (see the committed paced snapshot [evals/results/groq.json](evals/results/groq.json) below: 34 `groq` / 1 `fallback` [case 4] / 5 `no_extraction`, `$0.0038` known subtotal across 34 Groq calls; an earlier unpaced 35/35 Groq run totalled `$0.0039` across 11,689 input / 5,331 output tokens); free-tier HTTP 429 rate limits fall back cleanly to the deterministic rules parser. Responses report rules, groq or fallback in usage when extraction runs.
 
 ## Evaluation
 
@@ -140,7 +140,9 @@ Run `python -m evals.run` after seeding. The runner creates isolated SQLite data
 
 ## Hosted verification on 22 December 2026
 
-[Public test log](https://github.com/Shanu1110/twiggy-genie/actions/runs/50974015779) · [Docker and PostgreSQL checks](https://github.com/Shanu1110/twiggy-genie/actions/runs/50974649127)
+[Latest green CI run (`06ff730`)](https://github.com/Shanu1110/twiggy-genie/actions/runs/51766088219) · [Previous `main` CI run (`dd176e2`)](https://github.com/Shanu1110/twiggy-genie/actions/runs/51763403755)
+
+*(Older pre-squash workflow runs from the initial 21–22 Dec commits were pruned when `main` was consolidated into daily milestone commits; the verified metrics recorded from those runs are kept below.)*
 
 The public test initially ran against the 21 Dec 2026 Render milestone (`d593d77`). All 17 SDK checks passed. The client discovered 13 tools, including the eight required ones. Desktop and mobile Chrome both completed checkout, cancellation and refresh. The guest flow used an independent browser context. Speech callbacks and the weather response were simulated. Live Groq, the shared cart, and order status streaming were exercised over HTTPS.
 
@@ -160,7 +162,7 @@ Case 4 used the deterministic fallback and asked for clarification. The same fiv
 
 ## Verification
 
-CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions, plus spoof-resistant rate limiting and key eviction (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, `MCP_RATE_LIMIT`), security headers (`nosniff`, `no-referrer`, `X-Frame-Options: DENY`, `CSP frame-ancestors 'none'`), pre-LLM and Groq off-topic filters, cleanup, versioned migrations, same-second order sequencing, MCP contract/injection/allergen tests, and multi-item chat (**288 passed** locally). Agent assertions run separately from the API tests. The previous clean milestone run on `dd176e2` ([run 51763403755](https://github.com/Shanu1110/twiggy-genie/actions/runs/51763403755)) passed Postgres, `pytest`, 40-case evals, Docker build, MCP Inspector discovery, restart persistence, and Playwright `1440px`/`390px` browser checks.
+CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions, plus spoof-resistant rate limiting and key eviction (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, `MCP_RATE_LIMIT`), security headers (`nosniff`, `no-referrer`, `X-Frame-Options: DENY`, `CSP frame-ancestors 'none'`), pre-LLM and Groq off-topic filters, cleanup, versioned migrations, same-second order sequencing, MCP contract/injection/allergen tests, and multi-item chat (**288 passed** locally). Agent assertions run separately from the API tests. The latest code commit `06ff730` ([run 51766088219](https://github.com/Shanu1110/twiggy-genie/actions/runs/51766088219)) passed Postgres, `pytest`, 40-case evals, Docker build, MCP Inspector discovery, restart persistence, and Playwright `1440px`/`390px` browser checks.
 
 ## AI usage log
 
