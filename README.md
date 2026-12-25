@@ -140,7 +140,7 @@ Run `python -m evals.run` after seeding. The runner creates isolated SQLite data
 
 ## Hosted verification on 22 December 2026
 
-[Latest green CI run (`06ff730`)](https://github.com/Shanu1110/twiggy-genie/actions/runs/51766088219) · [Previous `main` CI run (`dd176e2`)](https://github.com/Shanu1110/twiggy-genie/actions/runs/51763403755)
+[GitHub Actions CI runs](https://github.com/Shanu1110/twiggy-genie/actions)
 
 *(Older pre-squash workflow runs from the initial 21–22 Dec commits were pruned when `main` was consolidated into daily milestone commits; the verified metrics recorded from those runs are kept below.)*
 
@@ -162,7 +162,7 @@ Case 4 used the deterministic fallback and asked for clarification. The same fiv
 
 ## Verification
 
-CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions, plus spoof-resistant rate limiting and key eviction (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, `MCP_RATE_LIMIT`), security headers (`nosniff`, `no-referrer`, `X-Frame-Options: DENY`, `CSP frame-ancestors 'none'`), pre-LLM and Groq off-topic filters, cleanup, versioned migrations, same-second order sequencing, MCP contract/injection/allergen tests, and multi-item chat (**288 passed** locally). Agent assertions run separately from the API tests. The latest code commit `06ff730` ([run 51766088219](https://github.com/Shanu1110/twiggy-genie/actions/runs/51766088219)) passed Postgres, `pytest`, 40-case evals, Docker build, MCP Inspector discovery, restart persistence, and Playwright `1440px`/`390px` browser checks.
+CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions, plus spoof-resistant rate limiting and key eviction (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, `MCP_RATE_LIMIT`), security headers (`nosniff`, `no-referrer`, `X-Frame-Options: DENY`, `CSP frame-ancestors 'none'`), pre-LLM and Groq off-topic filters, cleanup, versioned migrations, same-second order sequencing, MCP contract/injection/allergen tests, and multi-item chat (**288 passed** locally). Agent assertions run separately from the API tests. See [GitHub Actions](https://github.com/Shanu1110/twiggy-genie/actions) for the latest green run covering Postgres, `pytest`, 40-case evals, Docker build, MCP Inspector discovery, restart persistence, and Playwright `1440px`/`390px` browser checks.
 
 ## AI usage log
 
