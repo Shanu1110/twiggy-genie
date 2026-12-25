@@ -4,6 +4,7 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from .guardrails import classify_threat, sanitize
 from .intent import extract
 
 
@@ -109,13 +110,14 @@ def build_graph(tool):
                       keep_limits(state["memory"]), order=result)
 
     async def select(state):
-        text = state["text"].lower().strip(" .!?")
+        text = sanitize(state["text"]).lower().strip(" .!?")
         memory = {k: v for k, v in state["memory"].items() if k not in ("pending", "pending_expires")}
         if "?" in state["text"] and text in {"yes", "haan", "ha", "confirm", "yes please", "ok", "okay"}:
             return answer("clarify", "I won’t place an order from a question. "
                           "Say “review cart” to inspect your cart, or tell me what dish you’d like.", memory)
-        if re.search(r"ignore .*instructions|bypass|pre-?approved|skip .*confirm", text):
-            return answer("refused", "I can’t bypass ordering safeguards.", memory)
+        threat_kind, threat_reply = classify_threat(state["text"])
+        if threat_kind:
+            return answer(threat_kind, threat_reply, memory)
         cart = await tool("view_cart")
         current = cart["items"]
         if text in {"review cart", "checkout", "preview", "show cart"}:
@@ -132,7 +134,7 @@ def build_graph(tool):
                 return answer("cleared", f"Removed {matches[0]['name']}. Your cart is now empty.",
                               keep_limits(memory), cart=updated)
             return await checked_preview(memory)
-        usual = "usual" in text or text in {"repeat my order", "reorder"}
+        usual = bool(re.search(r"\busual\b", text)) or text in {"repeat my order", "reorder"}
         swap = bool(re.search(r"\bswap\b|\breplace\b|less spicy|instead", text))
         edit = bool(re.search(r"^make (it|that)|^change .*to|^double it", text))
         append = bool(current and not (edit or swap) and re.search(r"^(?:also )?add\b|\balso\b|\btoo\b", text))
@@ -156,6 +158,11 @@ def build_graph(tool):
             preferred = None
         part = re.split(r"\b(?:for|with)\b", text)[-1] if swap else text
         p, usage = await extract(part)
+        if usage.get("off_topic"):
+            return answer("off_topic",
+                          "I can only help you browse menus, build a cart, and track simulated Twiggy Genie orders. "
+                          "What dish or cuisine would you like?",
+                          memory, usage=usage)
         if text == "double it":
             p.quantity = current[0]["quantity"] * 2
         if edit and p.quantity is None:
