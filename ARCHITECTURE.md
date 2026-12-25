@@ -28,7 +28,7 @@ flowchart TD
 - **Catalogue integrity:** `backend.seed` verifies the archive SHA-256 digest, exact ID sets (`R001`–`R120`, `D0001`–`D3000`), and 25 dishes per store before running versioned `schema_migrations` (`v1 initial_schema`, `v2 orders_placed_seq`) and 500-row batched upserts (reducing remote Neon seeding from ~4m49s to ~4s). A failed batch rolls back.
 - **Untrusted text isolation:** Raw supplier restaurant `description` values remain in the database for archive fidelity but are excluded from `/api/restaurants`, MCP tools, and LLM context because eight stores contain embedded prompt-injection text.
 - **Neon connection split:** FastAPI uses pooled `DATABASE_URL` (`pool_size=5`, `max_overflow=5`, `pool_recycle=300`, `pool_pre_ping=True`) for runtime traffic. Schema migrations and seeding use direct `DATABASE_URL_UNPOOLED` when configured. SQLite remains supported for local development and unit tests (with `PRAGMA foreign_keys=ON`).
-- **Response hardening:** FastAPI adds `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, disables Uvicorn access logs (`--no-access-log`), and enforces sliding-window per-IP rate limits (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, returning `429` with `Retry-After`).
+- **Response hardening:** FastAPI and Next.js set `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, and `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'`. Uvicorn disables access logs (`--no-access-log`). Sliding-window rate limits (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, `MCP_RATE_LIMIT`) trust `CF-Connecting-IP` or the rightmost `X-Forwarded-For` hop (never spoofable `XFF[0]`), evict expired keys every 60 seconds, and cap total keys at `10,000` to prevent unbounded memory growth.
 
 ## Data model
 
@@ -141,7 +141,7 @@ erDiagram
 - The FastAPI lifespan owns the official MCP SDK stateless session manager. An ASGI `Gateway` validates the bearer token before initialization and discovery, passing only its SHA-256 digest via `ContextVar` into each tool worker. Every tool revalidates the account inside its own database transaction; no caller-supplied `user_id` is ever accepted.
 - `MCP_PUBLIC_ORIGIN` permits the Render HTTPS host/origin. Opt-in `MCP_ALLOWED_ORIGINS` adds validated HTTPS origins (no wildcards) for third-party browser-hosted MCP Inspectors.
 - Exposes 13 typed tools with Pydantic output contracts (including all 8 required tools). `search_restaurants` returns both independent minimums (`min_price`, `eta_minutes`) and paired fields (`min_price_eta_minutes`, `fastest_price`). `get_menu` returns `items: []` when `is_open` is `false`. `Placement` exposes `requires_double_confirmation`.
-- REST and MCP invoke the same functions in `commerce.py` and `checkout.py`.
+- REST and MCP invoke the same functions in `commerce.py` (including `commerce.menu()`) and `checkout.py`. `Gateway.__call__` also enforces `MCP_RATE_LIMIT` (default `120`/min per authenticated token digest).
 
 ## Genie agent flow
 

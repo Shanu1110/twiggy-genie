@@ -15,7 +15,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from . import auth, checkout, commerce
-from .database import dishes, restaurants, orders
+from .database import orders
 from .mcp_types import Cart, Menu, Order, Placement, Preview, SearchResults, RecentOrder
 
 session_key = ContextVar("mcp_session_digest", default=None)
@@ -69,31 +69,15 @@ class Gateway:
             response = JSONResponse({"detail": "A valid bearer token is required"},
                                     401, headers={"WWW-Authenticate": "Bearer"})
             return await response(scope, receive, send)
+        try:
+            auth.check_key_rate_limit(("mcp", key), int(os.getenv("MCP_RATE_LIMIT", "120")))
+        except HTTPException as exc:
+            return await JSONResponse({"detail": exc.detail}, exc.status_code, headers=exc.headers)(scope, receive, send)
         marker = session_key.set(key)
         try:
             await self.app(scope, receive, send)
         finally:
             session_key.reset(marker)
-
-
-def menu(conn, user, restaurant_id):
-    store = conn.execute(select(restaurants).where(
-        restaurants.c.id == restaurant_id,
-        restaurants.c.city == user.profile["city"])).first()
-    if not store:
-        raise HTTPException(404, "Restaurant unavailable in delivery city")
-    if not store.is_open:
-        return dict(restaurant_id=restaurant_id, name=store.name,
-                    is_open=False, items=[])
-    minutes = commerce.travel_minutes(user.profile, store)
-    rows = conn.execute(select(dishes).where(
-        dishes.c.restaurant_id == restaurant_id).order_by(dishes.c.id))
-    items = [{**dish._mapping, "eta_minutes": minutes + dish.prep_minutes}
-             for dish in rows if commerce.suitable(
-                 dish, user.profile["diet"], user.profile["allergens"])
-             and dish.price <= user.profile["budget"]]
-    return dict(restaurant_id=restaurant_id, name=store.name,
-                is_open=store.is_open, items=items)
 
 
 def create_mcp(db):
@@ -147,7 +131,7 @@ def create_mcp(db):
     @server.tool()
     async def get_menu(restaurant_id: Annotated[str, Field(pattern=r"^R[0-9]{3}$")]) -> Menu:
         """List profile-compatible items with allergens, spice and ETA. Check is_open."""
-        return Menu(**await call(menu, restaurant_id))
+        return Menu(**await call(commerce.menu, restaurant_id))
 
     @server.tool()
     async def add_to_cart(dish_id: DishId, quantity: Quantity = 1) -> Cart:

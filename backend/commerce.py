@@ -100,3 +100,23 @@ def edit(conn, user, dish_id=None, quantity=0, increment=False):
     updated = summary(conn, user, cart)
     change(conn, user, cart=cart)
     return updated
+
+
+def menu(conn, user, restaurant_id):
+    store = conn.execute(select(restaurants).where(
+        restaurants.c.id == restaurant_id,
+        restaurants.c.city == user.profile["city"])).first()
+    if not store:
+        raise HTTPException(404, "Restaurant unavailable in delivery city")
+    if not store.is_open:
+        return dict(restaurant_id=restaurant_id, name=store.name,
+                    is_open=False, items=[])
+    minutes = travel_minutes(user.profile, store)
+    rows = conn.execute(select(dishes).where(
+        dishes.c.restaurant_id == restaurant_id).order_by(dishes.c.id))
+    items = [{**dish._mapping, "eta_minutes": minutes + dish.prep_minutes}
+             for dish in rows if suitable(
+                 dish, user.profile["diet"], user.profile["allergens"])
+             and dish.price <= user.profile["budget"]]
+    return dict(restaurant_id=restaurant_id, name=store.name,
+                is_open=store.is_open, items=items)

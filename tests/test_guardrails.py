@@ -167,3 +167,64 @@ def test_cart_edit_not_blocked_as_off_topic(api, monkeypatch):
     assert res["kind"] == "preview"
     assert res["cart"]["items"][0]["quantity"] == 10
     assert res["usage"]["mode"] == "rules"
+
+
+def test_spoofed_xff_does_not_bypass_rate_limit(api, monkeypatch):
+    monkeypatch.setenv("CHAT_RATE_LIMIT", "2")
+    auth._hits.clear()
+    try:
+        tok = user(api)
+        assert api.post("/api/chat", headers={**tok, "X-Forwarded-For": "203.0.113.1, 198.51.100.88"},
+                        json={"message": "write a poem"}).status_code == 200
+        assert api.post("/api/chat", headers={**tok, "X-Forwarded-For": "203.0.113.2, 198.51.100.88"},
+                        json={"message": "write a poem"}).status_code == 200
+        blocked = api.post("/api/chat", headers={**tok, "X-Forwarded-For": "203.0.113.3, 198.51.100.88"},
+                           json={"message": "write a poem"})
+        assert blocked.status_code == 429 and "retry-after" in blocked.headers
+        # CF-Connecting-IP takes precedence over X-Forwarded-For when set by the edge proxy.
+        cf_ok = api.post("/api/chat", headers={**tok, "CF-Connecting-IP": "192.0.2.55",
+                                               "X-Forwarded-For": "198.51.100.88"},
+                         json={"message": "write a poem"})
+        assert cf_ok.status_code == 200
+    finally:
+        auth._hits.clear()
+
+
+def test_rate_limiter_prunes_expired_keys():
+    auth._hits.clear()
+    auth._last_prune = 0.0
+    try:
+        auth.check_key_rate_limit(("stale", "1.1.1.1"), 5, window=60)
+        auth._hits[("stale", "1.1.1.1")].clear()
+        auth._hits[("stale", "1.1.1.1")].append(0.0)
+        auth._last_prune = 0.0
+        auth.check_key_rate_limit(("fresh", "2.2.2.2"), 5, window=60)
+        assert ("stale", "1.1.1.1") not in auth._hits
+        assert ("fresh", "2.2.2.2") in auth._hits
+    finally:
+        auth._hits.clear()
+        auth._last_prune = 0.0
+
+
+def test_mcp_rate_limit(api, monkeypatch):
+    monkeypatch.setenv("MCP_RATE_LIMIT", "2")
+    auth._hits.clear()
+    try:
+        h = {**user(api), "Host": "localhost"}
+        payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        assert api.post("/mcp", headers=h, json=payload).status_code in (200, 406)
+        assert api.post("/mcp", headers=h, json=payload).status_code in (200, 406)
+        blocked = api.post("/mcp", headers=h, json=payload)
+        assert blocked.status_code == 429 and "retry-after" in blocked.headers
+    finally:
+        auth._hits.clear()
+
+
+def test_security_headers_and_food_history_not_blocked(api):
+    res = api.get("/health")
+    assert res.headers.get("x-content-type-options") == "nosniff"
+    assert res.headers.get("referrer-policy") == "no-referrer"
+    assert res.headers.get("x-frame-options") == "DENY"
+    assert "frame-ancestors 'none'" in res.headers.get("content-security-policy", "")
+    kind, _ = guardrails.classify_threat("explain history of Hyderabadi biryani")
+    assert kind is None

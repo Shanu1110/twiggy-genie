@@ -25,20 +25,39 @@ dummy = hasher.hash(secrets.token_urlsafe())
 bearer = HTTPBearer(auto_error=False)
 _rate_lock = threading.Lock()
 _hits = defaultdict(deque)
+_last_prune = 0.0
 _last_cleanup = 0.0
+_MAX_RATE_KEYS = 10_000
 
 
 def client_ip(request: Request) -> str:
+    # Prefer edge-set Cloudflare header; otherwise use rightmost proxy hop rather than spoofable XFF[0].
+    cf = request.headers.get("cf-connecting-ip", "").strip()
+    if cf:
+        return cf
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        return forwarded.split(",")[-1].strip()
     return request.client.host if request.client else "unknown"
 
 
-def check_rate_limit(request: Request, bucket: str, limit: int, window: int = 60):
+def _prune_hits(now: float, window: int):
+    expired = [k for k, q in _hits.items() if not q or now - q[-1] >= window]
+    for k in expired:
+        _hits.pop(k, None)
+    if len(_hits) >= _MAX_RATE_KEYS:
+        oldest = sorted(_hits.items(), key=lambda item: item[1][-1] if item[1] else 0.0)
+        for k, _ in oldest[: len(_hits) - _MAX_RATE_KEYS + 1]:
+            _hits.pop(k, None)
+
+
+def check_key_rate_limit(key: tuple, limit: int, window: int = 60):
+    global _last_prune
     now = time.monotonic()
-    key = (bucket, client_ip(request))
     with _rate_lock:
+        if now - _last_prune >= window or len(_hits) >= _MAX_RATE_KEYS:
+            _prune_hits(now, window)
+            _last_prune = now
         q = _hits[key]
         while q and now - q[0] >= window:
             q.popleft()
@@ -47,6 +66,10 @@ def check_rate_limit(request: Request, bucket: str, limit: int, window: int = 60
             raise HTTPException(429, "Too many requests. Please retry shortly.",
                                 headers={"Retry-After": str(retry_after)})
         q.append(now)
+
+
+def check_rate_limit(request: Request, bucket: str, limit: int, window: int = 60):
+    check_key_rate_limit((bucket, client_ip(request)), limit, window)
 
 
 def cleanup_expired(conn, now=None):

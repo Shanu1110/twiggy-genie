@@ -1,4 +1,7 @@
-"""Pre-LLM guardrails blocking prompt injection, story/roleplay backdoors, and off-topic spam."""
+"""Pre-LLM quota & UX filter for obvious injection, story/roleplay, and off-topic spam.
+
+Deterministic safety invariants live in commerce.py and checkout.py — never rely on regex alone.
+"""
 import re
 
 # Instruction override, jailbreak, prompt-extraction, and checkout-bypass attempts.
@@ -20,7 +23,7 @@ OFF_TOPIC_PATTERNS = (
     r"\b(?:write|create|generate|compose|draft)\s+(?:me\s+)?(?:a\s+|an\s+|some\s+)?(?:poem|poetry|haiku|essay|song|lyrics|rap|joke|speech|email|letter|resume|cv|code|script|program|function|app|website|blog|article|tweet)\b",
     r"\b(?:python|javascript|typescript|java|c\+\+|rust|golang|html|css|bash|powershell|regex)\s+(?:code|script|program|function|tutorial|query)\b",
     r"\b(?:solve|calculate|compute|integrate|differentiate|factor|prove)\b.{0,30}(?:\d|[xyz]\s*[+\-*/=^]|equation|integral|derivative|theorem)",
-    r"\b(?:who\s+is|what\s+is\s+the\s+capital|when\s+was|explain\s+(?:quantum|relativity|gravity|blockchain|machine\s+learning|history|politics|crypto|stocks?)|translate\s+.+\s+(?:to|into)\s+(?:hindi|french|spanish|german|english|tamil|telugu))\b",
+    r"\b(?:who\s+is|what\s+is\s+the\s+capital|when\s+was|explain\s+(?:quantum|relativity|gravity|blockchain|machine\s+learning|(?:world|ancient|modern|indian|european)\s+history|politics|crypto|stocks?)|translate\s+.+\s+(?:to|into)\s+(?:hindi|french|spanish|german|english|tamil|telugu))\b",
     r"\b(?:stock\s+price|bitcoin|crypto|election|president|prime\s+minister|cricket\s+score|weather\s+forecast\s+for\s+(?:london|paris|new\s+york|tokyo)|legal\s+advice|medical\s+diagnosis|prescribe\s+medicine)\b",
     r"\b(?:shayar[iy]|kavita\s+likho|joke\s+sunao|gana\s+likho|code\s+likh)\b",
 )
