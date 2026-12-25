@@ -330,7 +330,7 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
             <li><Wallet size={16}/><span><b>Hard budget cap</b><small>Your saved limit can never be exceeded by prompts.</small></span></li>
             <li><Check size={16}/><span><b>Explicit confirmation</b><small>Double confirmation required above ₹2,000.</small></span></li>
           </ul>
-          <button className="primary wide" onClick={()=>modal("demo")}>Start demo <ArrowUpRight size={16}/></button>
+          <button className="primary wide" onClick={()=>modal("demo")}>Launch demo <ArrowUpRight size={16}/></button>
         </section> : <>
           <Basket cart={cart} storeName={cartStoreName} budget={profile.budget} busy={busy} change={change} clearAll={clearAll} ready={ready} pending={!!pending}
             open={()=>openTab("Explore")} review={()=>pending?openTab("Genie"):send("review cart")}/>

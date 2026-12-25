@@ -269,6 +269,7 @@ main.guest{display:block;width:min(820px,92%);margin:auto;padding-top:38px}
   .composer input{font-size:16px}
   .composer small{font-size:11px}
   .voice button{width:34px}
+  .loc-pill{display:none}
   .brand{font-size:19px}
   .icon{width:36px}
   .primary.icon{width:40px;height:40px}
