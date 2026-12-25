@@ -19,7 +19,7 @@ small,summary,nav,.outline,.link,.eyebrow,.primary,.coral{font-size:14px}
 small{display:block;line-height:1.5}
 small svg,strong svg,h2 svg{margin-right:5px}
 .wrap{width:min(1220px,93%);margin:auto}
-header{position:sticky;top:0;z-index:3;background:color-mix(in srgb,var(--card) 86%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--edge)}
+header{position:sticky;top:0;z-index:3;background:color-mix(in srgb,var(--card) 86%,transparent);border-bottom:1px solid var(--edge)}
 .bar,.between,.actions,nav,.row,.approval,.tabs,.eyebrow,.qty{display:flex;align-items:center;gap:12px}
 .between,.bar{justify-content:space-between}
 .bar{height:70px}
