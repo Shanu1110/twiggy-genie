@@ -22,13 +22,13 @@ flowchart TD
     ZIP["Verified Official ZIP (SHA-256)"] --> Seed
 
     Graph -->|"Preference hints only (GroqPreferences)"| Groq["Groq API (openai/gpt-oss-20b)"]
-    API -->|"Fixed city centroid (15-min cache)"| Weather["Open-Meteo API (Optional)"]
+    API -->|"Fixed city centroid (15-min cache)"| Weather["Open-Meteo / MET Norway Weather API (Optional)"]
 ```
 
 - **Catalogue integrity:** `backend.seed` verifies the archive SHA-256 digest, exact ID sets (`R001`–`R120`, `D0001`–`D3000`), and 25 dishes per store before running versioned `schema_migrations` (`v1 initial_schema`, `v2 orders_placed_seq`) and 500-row batched upserts (reducing remote Neon seeding from ~4m49s to ~4s). A failed batch rolls back.
 - **Untrusted text isolation:** Raw supplier restaurant `description` values remain in the database for archive fidelity but are excluded from `/api/restaurants`, MCP tools, and LLM context because eight stores contain embedded prompt-injection text.
 - **Neon connection split:** FastAPI uses pooled `DATABASE_URL` (`pool_size=5`, `max_overflow=5`, `pool_recycle=300`, `pool_pre_ping=True`) for runtime traffic. Schema migrations and seeding use direct `DATABASE_URL_UNPOOLED` when configured. SQLite remains supported for local development and unit tests (with `PRAGMA foreign_keys=ON`).
-- **Response hardening:** FastAPI adds `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, disables Uvicorn access logs (`--no-access-log`), and enforces sliding-window per-IP rate limits (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, returning `429` with `Retry-After`).
+- **Response hardening:** FastAPI adds `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, disables Uvicorn access logs (`--no-access-log`), and enforces sliding-window per-IP rate limits (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, returning `429` with `Retry-After`).
 
 ## Data model
 
@@ -149,12 +149,15 @@ Each `/api/chat` turn acquires a 90-second lease in `conversations` (60-second t
 
 ```mermaid
 flowchart TD
-    A["Authenticated Message"] --> H["Hinglish Normalizer (hinglish.py)"]
+    A["Authenticated Message"] --> S["Layer 1: sanitize() & classify_threat() (guardrails.py)"]
+    S -->|"Injection / story / off-topic"| RF["Refuse or Redirect (Skip Groq)"]
+    RF --> R["Validated Reply + Redacted SSE"]
+    S -->|"Clean"| H["Hinglish Normalizer (hinglish.py)"]
     H --> B{"Deterministic LangGraph Router"}
 
     B -->|"Exact non-question yes"| C["Confirm Pending Preview"]
     C --> K["place_order (PLACED or CONFIRM_AGAIN)"]
-    K -->|"Keep limits, drop pending"| R["Validated Reply + Redacted SSE"]
+    K -->|"Keep limits, drop pending"| R
 
     B -->|"Decline / clear cart / bare cancel"| D["Forget Pending (Keep limits)"]
     D --> R
@@ -162,10 +165,12 @@ flowchart TD
     B -->|"Track / cancel my order"| E["recent_order -> track / cancel"]
     E --> R
 
-    B -->|"Food request or question"| Q{"Bare '?' approval or injection?"}
-    Q -->|"Yes"| CL["Clarify / Refuse (Skip Groq)"]
+    B -->|"Food request / cart edit / question"| Q{"Bare '?' approval?"}
+    Q -->|"Yes"| CL["Clarify (Skip Groq)"]
     CL --> R
-    Q -->|"No"| F["Extract: Regex + Optional Groq (GroqPreferences)"]
+    Q -->|"No"| F["Extract: Rules / Cart-Edit Bypass + Optional Groq (is_food_request)"]
+    F -->|"is_food_request = false"| OT["Off-Topic Redirect (Hints Discarded)"]
+    OT --> R
     F --> G{"Enough context?"}
     G -->|"No"| H2["Ask One Question (Keep limits)"]
     H2 --> R
@@ -174,7 +179,7 @@ flowchart TD
     J --> R
 ```
 
-- **Groq boundary:** When `GROQ_API_KEY` is configured, Groq (`openai/gpt-oss-20b`) receives only the current message text for structured preference extraction via `GroqPreferences` (allows nullable `terms`/`exclude` arrays). Deterministic regex rules cover allergen negations (`no`, `avoid`, `without`, `except`, `minus`, `skip`, `hold`, `never eat`), plurals, and time-vs-budget parsing. Groq can only narrow search hints — never relax profile rules or call checkout — and HTTP 429 rate limits fall back cleanly to the rules parser.
+- **Pre-LLM & Groq boundaries:** Layer 1 (`backend/guardrails.py`) strips invisible zero-width/bidi/control characters before checking regex rules for instruction overrides, story/roleplay backdoors, prompt-extraction, code/SQL injection, Hinglish jailbreaks, and unrelated tasks (`off_topic`) without spending Groq quota. Layer 2 uses `is_food_request: bool` in `GroqPreferences` (nullable `terms`/`exclude` arrays), discarding every extracted hint when `false`. Deterministic cart edits (`double it`, `my usual`, parsed quantities like `"make it ten"` / `"10 kar do"`) bypass Groq so missing cart context cannot trigger false `off_topic` refusals. When `GROQ_API_KEY` is configured, Groq (`openai/gpt-oss-20b`) receives only the current sanitized message text, can only narrow search hints — never relax profile rules or call checkout — and falls back cleanly to the deterministic parser on HTTP 429 rate limits.
 - **Consent & memory safety:** Turn-level `limits` persist across `clear cart`, `placed`, `tracking`, and `Rejected` errors. Bare `"yes?"` / `"haan?"` / `"confirm?"` questions short-circuit before calling Groq. Exact comma-tolerant approvals (e.g., `"yes, place it"`) enter `confirm`; ambiguous phrases (`"yes, cancel"`, `"yes, skip confirmation"`) never do.
 - **Multi-item cart:** `"also add <dish>"` searches only the active restaurant within remaining budget and appends via `add_to_cart`; `"remove <dish>"` removes matching cart items and re-previews.
 - **Dogfooding MCP:** All commerce operations run through the official MCP `ClientSession` over `httpx.ASGITransport` with the caller's bearer token. SSE `tool_start`/`tool_end` events emit only tool name, duration, and success boolean — never raw arguments, payloads, or confirmation tokens.

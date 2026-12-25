@@ -1,6 +1,7 @@
 """Authenticated chat turns with durable, per-account state and redacted SSE events."""
 import asyncio
 import json
+import os
 import time
 from uuid import uuid4
 
@@ -13,7 +14,7 @@ from pydantic import Field
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
-from . import auth, hinglish
+from . import auth, guardrails, hinglish
 from .database import conversations
 from .genie import build_graph
 
@@ -80,10 +81,16 @@ async def respond(request, message, token, emit):
                 return result.structuredContent
 
             try:
-                normalized, hindi = hinglish.normalize(message.strip())
-                turn = await build_graph(tool).ainvoke({"text": normalized, "memory": memory})
-                if hindi:
-                    turn["reply"] = hinglish.localize(turn)
+                raw_text = guardrails.sanitize(message)
+                threat_kind, threat_reply = guardrails.classify_threat(raw_text)
+                if threat_kind:
+                    turn = {"kind": threat_kind, "reply": threat_reply,
+                            "memory": ({"limits": memory["limits"]} if memory.get("limits") else {})}
+                else:
+                    normalized, hindi = hinglish.normalize(raw_text)
+                    turn = await build_graph(tool).ainvoke({"text": normalized, "memory": memory})
+                    if hindi:
+                        turn["reply"] = hinglish.localize(turn)
             except Rejected as error:
                 turn = {"kind": "blocked", "memory": ({"limits": memory["limits"]} if memory.get("limits") else {}),
                         "reply": {
@@ -108,11 +115,13 @@ def credential(auth_header=Depends(auth.bearer)):
 
 @router.post("/chat")
 async def chat(request: Request, body: Message, token=Depends(credential)):
+    auth.check_rate_limit(request, "chat", int(os.getenv("CHAT_RATE_LIMIT", "60")))
     return await respond(request, body.message, token, lambda *_: None)
 
 
 @router.post("/chat/stream")
 async def stream(request: Request, body: Message, token=Depends(credential)):
+    auth.check_rate_limit(request, "chat", int(os.getenv("CHAT_RATE_LIMIT", "60")))
     def validate():
         with auth.transaction(request.app.state.db, auth.digest(token), False):
             pass

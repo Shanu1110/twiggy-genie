@@ -8,6 +8,48 @@ A conversational food ordering project for India AI Open. The Next.js app connec
 
 On a cold start, allow time for the service to wake up. The health endpoint should return JSON with 120 restaurants and 3,000 dishes before a demo. All orders are simulated. Use fictional details.
 
+## Project structure
+
+```text
+twiggy-genie/
+├── backend/                  # FastAPI API, MCP server, LangGraph agent & guardrails
+│   ├── main.py               # App entrypoint, lifespan, security headers & MCP mount
+│   ├── auth.py               # Argon2 auth, sessions, profiles & IP rate limiting
+│   ├── database.py           # SQLAlchemy tables, Neon pooling & versioned migrations
+│   ├── seed.py               # SHA-256 verified importer (500-row batched upserts)
+│   ├── cleanup.py            # Expired session, preview, invite & anonymous-user purge
+│   ├── commerce.py           # Filtered search, Haversine ETA & single-store cart rules
+│   ├── checkout.py           # Versioned preview confirmation, >₹2,000 double consent & orders
+│   ├── routes.py             # Authenticated REST endpoints & SSE order tracking
+│   ├── mcp_server.py         # Streamable HTTP MCP adapter (13 typed tools)
+│   ├── mcp_types.py          # Pydantic output contracts for MCP tools
+│   ├── genie.py              # LangGraph ordering router & multi-turn cart edits
+│   ├── intent.py             # Rule-based parser & optional Groq structured extraction
+│   ├── guardrails.py         # Pre-LLM Unicode sanitization, injection & off-topic checks
+│   ├── hinglish.py           # Roman Hindi normalization before routing
+│   ├── chat.py               # /api/chat & /api/chat/stream SSE with CHAT_RATE_LIMIT
+│   └── bonus.py              # Group ordering invites & Open-Meteo / MET Norway weather
+├── frontend/                 # Next.js 16 standalone web client
+│   ├── app/                  # App Router pages, Workspace, Panels, Profile, Bonus & CSS
+│   ├── browser-check.mjs     # Playwright desktop (1440px) & mobile (390px) E2E suite
+│   ├── next.config.mjs       # Standalone build & API/MCP/health reverse proxy
+│   ├── package.json
+│   └── tsconfig.json
+├── evals/                    # Reproducible 40-case evaluator & committed results
+│   ├── run.py                # Key-free rules or --groq (--delay) runner
+│   └── results/              # rules.json & paced groq.json snapshots
+├── tests/                    # 284 unit, integration, guardrail, bonus & MCP SDK tests
+├── deploy/start.sh           # Non-root container boot with env -i secret isolation
+├── docs/MCP_SETUP.md         # MCP Inspector setup & all 13 tool contracts
+├── .github/workflows/        # CI pipeline (PostgreSQL, pytest, evals, Docker, Chrome)
+├── ARCHITECTURE.md           # Mermaid system/ER/agent diagrams & trade-offs
+├── Dockerfile                # Multi-stage Python 3.13 + Node 22 build
+├── render.yaml               # Render deployment blueprint
+├── neon.ts                   # Neon branch-policy configuration
+├── .env.example              # Environment variable template (no secrets)
+└── requirements.txt          # Python runtime & test dependencies
+```
+
 ## Run the catalogue
 
 Use Python 3.13 and Node 22. From the repository root, in a new virtual environment:
@@ -35,7 +77,7 @@ The importer checks the SHA-256 of the official archive. For offline use, put th
 
 For a test login choose **Try a demo order** and **Start demo**. For persistent history create a separate account with a unique email and password. No shared login is required.
 
-SQLite is the default for local development. Production runs on persistent **Neon PostgreSQL** (`round-grass-08979022`): set pooled `DATABASE_URL` for FastAPI (`pool_size=5`, `max_overflow=5`, `pool_recycle=300`) and optional direct `DATABASE_URL_UNPOOLED` for seeding and versioned `schema_migrations` (`v1 initial_schema`, `v2 orders_placed_seq`). The app reads process variables directly. Tests use a temporary SQLite database unless `TEST_DATABASE_URL` points to a dedicated disposable PostgreSQL database. Never use production credentials for tests. Run `python -m backend.cleanup` to purge expired sessions, previews, invitations, and unused anonymous accounts on demand (it also runs opportunistically every 15 minutes). Auth and eval endpoints enforce per-IP sliding-window limits (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`).
+SQLite is the default for local development. Production runs on persistent **Neon PostgreSQL** (`round-grass-08979022`): set pooled `DATABASE_URL` for FastAPI (`pool_size=5`, `max_overflow=5`, `pool_recycle=300`) and optional direct `DATABASE_URL_UNPOOLED` for seeding and versioned `schema_migrations` (`v1 initial_schema`, `v2 orders_placed_seq`). The app reads process variables directly. Tests use a temporary SQLite database unless `TEST_DATABASE_URL` points to a dedicated disposable PostgreSQL database. Never use production credentials for tests. Run `python -m backend.cleanup` to purge expired sessions, previews, invitations, and unused anonymous accounts on demand (it also runs opportunistically every 15 minutes). Auth, eval, and chat endpoints enforce per-IP sliding-window limits (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`).
 
 ## Try a simulated order
 
@@ -60,7 +102,7 @@ For regular accounts POST /api/auth/signup with email, password (10–128 charac
 - **Hinglish.** Try “Bhai 300 ke andar kuch teekha veg manga do, moongfali nahi”, “do kar do”, “cart dikhao”, “haan ji” or “mera order kahan hai”. Common Roman Hindi phrases are normalized before the LangGraph router. A budget still limits the entire cart.
 - **Speech.** On localhost or HTTPS use a browser with speech recognition support. Press the microphone, review the transcript and press Send. Toggle the speaker to hear replies including the simulated delivery address. Browser speech services can send audio online. Use fictional delivery details. Typing remains available.
 - **Group ordering.** Add a dish, choose Create invite in the cart and copy the link to a separate browser. Guests choose a diet and exclusions, then add dishes from that restaurant. The host sees changes within about four seconds and must review again. Stop sharing revokes access. Replacing a link immediately disables the old one. The secret is only shown at creation, so create a replacement after a refresh. Guest exclusions filter their own additions only. The host profile applies to all dishes.
-- **Meal suggestions.** An empty cart after sign-in shows a breakfast, lunch, snack, dinner or late-night suggestion using Indian Standard Time and eligible menu items. Choose Use weather for city-level conditions from [Open-Meteo](https://open-meteo.com/). Rain or cold favours warm dishes. Heat favours lighter options. If data is unavailable, the time-based option stays visible.
+- **Meal suggestions.** An empty cart after sign-in shows a breakfast, lunch, snack, dinner or late-night suggestion using Indian Standard Time and eligible menu items. Choose Use weather for city-level conditions from [Open-Meteo](https://open-meteo.com/) with automatic **MET Norway** (`api.met.no`) fallback when shared cloud IPs are rate-limited, plus a direct browser Open-Meteo fallback for fixed city centroids. Rain or cold favours warm dishes. Heat favours lighter options. If data is unavailable, the time-based option stays visible.
 
 ## Connect an MCP client
 
@@ -79,7 +121,7 @@ The frontend proxies /api, /mcp and /health through Next.js. Set API_ORIGIN befo
 
 After reseeding and starting the API, use a fresh bearer from /api/eval/token. POST /api/chat with `{"message":"something spicy under 300"}`. Read the preview before sending a separate yes. Try “also add gulab jamun”, “remove gulab jamun”, “make it two”, “swap it for something less spicy”, “review cart”, “no”, “clear cart”, “track”, “my usual” or “cancel my order”. Each account has one shared cart and conversation. Use /api/chat/stream for server-sent tool_start, tool_end, delta, result and error events. Tool events arrive during execution. Text chunks come from the validated response after the graph finishes.
 
-Without a key, a deterministic English parser handles common requests. To enable Groq, set GROQ_API_KEY in the backend process environment and restart. The default GROQ_MODEL is openai/gpt-oss-20b. This sends the food request text to Groq for structured extraction. Avoid personal information in messages. Live verification against `openai/gpt-oss-20b` validated all 35 extraction-eligible eval cases (`GroqPreferences` allows nullable `terms` and `exclude` arrays), scoring 35/40 with 0 violations and an estimated $0.0039 total token spend (11,689 input / 5,331 output tokens); free-tier HTTP 429 rate limits fall back cleanly to the deterministic rules parser. Responses report rules, groq or fallback in usage when extraction runs.
+Without a key, a deterministic English parser handles common requests. Pre-LLM guardrails (`backend/guardrails.py`) strip invisible Unicode characters and block prompt-injection, story/roleplay backdoors, prompt-extraction, and off-topic requests before Groq is called, while a Layer 2 `is_food_request` gate discards hints on unrelated prompts; deterministic cart edits (`double it`, `my usual`, `"make it ten"`, `"10 kar do"`) bypass Groq so missing cart context cannot trigger false `off_topic` refusals. To enable Groq, set GROQ_API_KEY in the backend process environment and restart. The default GROQ_MODEL is openai/gpt-oss-20b. This sends the food request text to Groq for structured extraction. Avoid personal information in messages. Live verification against `openai/gpt-oss-20b` validated all 35 extraction-eligible eval cases (`GroqPreferences` allows nullable `terms` and `exclude` arrays), scoring 35/40 with 0 violations and an estimated $0.0039 total token spend (11,689 input / 5,331 output tokens); free-tier HTTP 429 rate limits fall back cleanly to the deterministic rules parser. Responses report rules, groq or fallback in usage when extraction runs.
 
 ## Evaluation
 
@@ -118,10 +160,11 @@ Case 4 used the deterministic fallback and asked for clarification. The same fiv
 
 ## Verification
 
-CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions, plus auth rate limiting, cleanup, versioned migrations, same-second order sequencing, MCP contract/injection/allergen tests, and multi-item chat (**247 passed** locally). Agent assertions run separately from the API tests.
+CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions, plus auth/eval/chat rate limiting, pre-LLM and Groq off-topic guardrails, cleanup, versioned migrations, same-second order sequencing, MCP contract/injection/allergen tests, and multi-item chat (**284 passed** locally). Agent assertions run separately from the API tests. Latest green CI run on `1cea178` ([job 160008484453](https://github.com/Shanu1110/twiggy-genie/actions/runs/51758684183/job/160008484453)) passed Postgres, `pytest`, 40-case evals, Docker build, MCP Inspector discovery, restart persistence, and Playwright `1440px`/`390px` browser checks.
 
 ## AI usage log
 
 - **21 Dec 2026 — Core build & tests:** ChatGPT assisted with reviewing the brief, auditing the archive, building the catalogue API/UI, auth/commerce lifecycle, Streamable HTTP MCP adapter, LangGraph/Groq agent, bonus features (group links, Hinglish, speech, weather/time picks), and automated/browser tests. Key fixes included preserving zero-spice records, separating delivery time from budget parsing, rejecting ambiguous `"yes?"` approvals, and targeting restaurant headings in Chrome checks.
 - **21 Dec 2026 — Live Groq & Render verification:** Tested live Groq (`openai/gpt-oss-20b`), fixed a live `HTTP 400 tool_use_failed` on nullable `exclude` arrays via `GroqPreferences`, added `GROQ_API_KEY` (`sync: false`) and the 30-day free-tier Postgres note to `render.yaml`, verified Docker + PostgreSQL 16 restart persistence (`~133 MiB` RAM), and verified the live Render deployment (`/health`, SSR, SSE streaming, order lifecycle, 17/17 public MCP SDK tests, and 13 tools via MCP Inspector CLI).
 - **22 Dec 2026 — Hosted checks & hardening:** ChatGPT assisted with public endpoint verification, API-readiness wait in `deploy/start.sh`, Neon PostgreSQL integration (`pool_recycle=300`, 500-row batched seeding dropping WAN seed from 4m49s to 4.09s, `DATABASE_URL_UNPOOLED`), and post-audit fixes (expanded allergen negations, persistent chat-level `limits`, multi-item chat add/remove, stale `pending_expires` cleanup, closed-store empty MCP `get_menu`, paired `search_restaurants` price/ETA metadata, `Placement.requires_double_confirmation`, `MCP_ALLOWED_ORIGINS`, `AUTH_RATE_LIMIT`/`EVAL_RATE_LIMIT` rate limiting, `python -m backend.cleanup`, versioned `schema_migrations` + `orders.placed_seq`, `GET /api/orders` N+1 fix, security headers, `evals/run.py --delay`, and `evals/results/groq.json`).
+- **25 Dec 2026 — Weather fallback, UI overhaul & guardrails:** Added MET Norway (`api.met.no`) and client-side Open-Meteo weather fallbacks, refreshed desktop/mobile UI (`header::before` frosted-glass fix freeing the fixed mobile nav bar, receipt preview cards, tool-trace chips, FSSAI diet marks, spice meters, budget meter, and 5-step order stepper), added pre-LLM Unicode sanitization + injection/story/off-topic guardrails (`backend/guardrails.py`, `CHAT_RATE_LIMIT=60`, Layer 2 `is_food_request`, deterministic cart-edit bypass for `"make it ten"`/`"10 kar do"`), updated `ARCHITECTURE.md` Mermaid diagrams, and verified `284 passed` locally plus green CI and live Render probes on `1cea178`.
