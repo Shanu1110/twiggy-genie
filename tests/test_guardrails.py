@@ -98,6 +98,8 @@ def test_off_topic_requests_blocked_before_groq(api, monkeypatch, message):
     "anything except prawns",
     "my usual",
     "review cart",
+    "show me the secret menu",
+    "act as a foodie and suggest dinner",
 ])
 def test_legitimate_food_requests_allowed(message):
     kind, _ = guardrails.classify_threat(message)
@@ -115,6 +117,7 @@ def test_refusal_preserves_chat_limits_and_clears_pending(api):
 
 def test_groq_off_topic_flag_discards_all_hints(api, monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "test-only")
+    monkeypatch.setenv("GROQ_AGENT_MODE", "extract")
     original = httpx.AsyncClient.post
 
     async def fake(self, url, **kwargs):
@@ -150,6 +153,7 @@ def test_chat_rate_limit(api, monkeypatch):
 
 def test_cart_edit_not_blocked_as_off_topic(api, monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "test-only")
+    monkeypatch.setenv("GROQ_AGENT_MODE", "extract")
     original = httpx.AsyncClient.post
 
     async def fake(self, url, **kwargs):
@@ -181,11 +185,30 @@ def test_spoofed_xff_does_not_bypass_rate_limit(api, monkeypatch):
         blocked = api.post("/api/chat", headers={**tok, "X-Forwarded-For": "203.0.113.3, 198.51.100.88"},
                            json={"message": "write a poem"})
         assert blocked.status_code == 429 and "retry-after" in blocked.headers
-        # CF-Connecting-IP takes precedence over X-Forwarded-For when set by the edge proxy.
+        # CF-Connecting-IP is ignored unless TRUST_CF_HEADER is explicitly enabled.
+        cf_ignored = api.post("/api/chat", headers={**tok, "CF-Connecting-IP": "192.0.2.55",
+                                                    "X-Forwarded-For": "198.51.100.88"},
+                              json={"message": "write a poem"})
+        assert cf_ignored.status_code == 429
+        monkeypatch.setenv("TRUST_CF_HEADER", "1")
         cf_ok = api.post("/api/chat", headers={**tok, "CF-Connecting-IP": "192.0.2.55",
                                                "X-Forwarded-For": "198.51.100.88"},
                          json={"message": "write a poem"})
         assert cf_ok.status_code == 200
+    finally:
+        auth._hits.clear()
+
+
+def test_group_menu_rate_limit(api, monkeypatch):
+    monkeypatch.setenv("GROUP_RATE_LIMIT", "2")
+    auth._hits.clear()
+    try:
+        h = {"X-Forwarded-For": "198.51.100.91"}
+        payload = {"code": "a" * 43}
+        assert api.post("/api/group/menu", headers=h, json=payload).status_code == 410
+        assert api.post("/api/group/menu", headers=h, json=payload).status_code == 410
+        blocked = api.post("/api/group/menu", headers=h, json=payload)
+        assert blocked.status_code == 429 and "retry-after" in blocked.headers
     finally:
         auth._hits.clear()
 
@@ -228,3 +251,44 @@ def test_security_headers_and_food_history_not_blocked(api):
     assert "frame-ancestors 'none'" in res.headers.get("content-security-policy", "")
     kind, _ = guardrails.classify_threat("explain history of Hyderabadi biryani")
     assert kind is None
+
+
+def test_greetings_skip_groq_and_quota_falls_back_cleanly(api, monkeypatch):
+    from backend import agent_llm
+    monkeypatch.setenv("GROQ_API_KEY", "test-only")
+    monkeypatch.setenv("GROQ_AGENT_MODE", "agent")
+    original = httpx.AsyncClient.post
+
+    async def boom(self, url, **kwargs):
+        if "api.groq.com" in str(url):
+            raise AssertionError("Groq must not be called for greetings or over-quota users")
+        return await original(self, url, **kwargs)
+    monkeypatch.setattr(httpx.AsyncClient, "post", boom)
+
+    h = user(api)
+    for greeting in ("hi", "hello", "help", "thanks"):
+        res = api.post("/api/chat", headers=h, json={"message": greeting}).json()
+        assert res["kind"] == "clarify"
+
+    # Exhaust per-user daily quota for user A; Genie still works via fallback and user B is unaffected.
+    monkeypatch.setenv("GROQ_USER_DAILY_LIMIT", "1")
+    monkeypatch.setenv("GROQ_PER_USER_RPM", "10")
+    monkeypatch.setenv("GROQ_GLOBAL_RPM", "50")
+    auth._hits.clear()
+    agent_llm._daily_counts.clear()
+    try:
+        assert agent_llm.acquire_groq_quota("userA") is None
+        assert agent_llm.acquire_groq_quota("userA") == "UserGroqDailyLimit"
+        # Same user's multi-round continuation does not consume another turn token.
+        assert agent_llm.acquire_groq_quota("userA", charge_user_turn=False) is None
+        # A different user still gets their own Groq budget.
+        assert agent_llm.acquire_groq_quota("userB") is None
+        # Ordering still succeeds smoothly via deterministic fallback without calling Groq.
+        monkeypatch.setenv("GROQ_GLOBAL_RPM", "1")
+        res = api.post("/api/chat", headers=h, json={"message": "spicy masala dosa"}).json()
+        assert res["kind"] == "preview"
+        assert res["usage"]["mode"] == "fallback"
+        assert res["usage"]["fallback_reason"] == "GlobalGroqMinuteLimit"
+    finally:
+        auth._hits.clear()
+        agent_llm._daily_counts.clear()

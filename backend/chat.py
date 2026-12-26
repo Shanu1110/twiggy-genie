@@ -36,12 +36,13 @@ def reserve(db, key, lease):
         now = int(time.time())
         if row and row.busy_until > now:
             raise HTTPException(409, "Please wait for the previous reply")
-        memory = dict(row.memory) if row and not row.lease else {}
+        memory = dict(row.memory) if row else {}
         if memory.get("pending") and memory.get("pending_expires", 0) <= now:
             memory.pop("pending", None)
             memory.pop("pending_expires", None)
         stmt = table.update().where(table.c.user_id == user.id) if row else table.insert()
-        conn.execute(stmt.values(user_id=user.id, memory={}, lease=lease, busy_until=now + 90))
+        # Preserve structured memory during the lease so a crashed turn cannot wipe session exclusions.
+        conn.execute(stmt.values(user_id=user.id, memory=memory, lease=lease, busy_until=now + 90))
         return user.id, memory
 
 
@@ -52,12 +53,20 @@ def finish(db, uid, lease, memory):
         ).values(lease="", busy_until=0, memory=memory))
 
 
-async def respond(request, message, token, emit):
+async def respond(request, message, token, emit, stream_mode=False):
     db = request.app.state.db
     lease = uuid4().hex
     uid, memory = await run_in_threadpool(reserve, db, auth.digest(token), lease)
     saved = {}
     trace = []
+    streamed_any = False
+
+    def on_delta(chunk):
+        nonlocal streamed_any
+        if chunk:
+            streamed_any = True
+            emit("delta", {"text": chunk})
+
     try:
         async with asyncio.timeout(60), httpx.AsyncClient(
             transport=httpx.ASGITransport(app=request.app),
@@ -67,6 +76,9 @@ async def respond(request, message, token, emit):
             "http://127.0.0.1/mcp", http_client=http
         ) as (rx, tx, _), ClientSession(rx, tx) as session:
             await session.initialize()
+
+            async def list_tools():
+                return (await session.list_tools()).tools
 
             async def tool(name, **kwargs):
                 start = time.perf_counter()
@@ -88,7 +100,14 @@ async def respond(request, message, token, emit):
                             "memory": ({"limits": memory["limits"]} if memory.get("limits") else {})}
                 else:
                     normalized, hindi = hinglish.normalize(raw_text)
-                    turn = await build_graph(tool).ainvoke({"text": normalized, "memory": memory})
+                    use_agent_stream = stream_mode and (not hindi) and bool(os.getenv("GROQ_API_KEY", "").strip()) \
+                        and os.getenv("GROQ_AGENT_MODE", "agent").strip().lower() == "agent"
+                    turn = await build_graph(
+                        tool,
+                        list_tools=list_tools,
+                        on_delta=on_delta if use_agent_stream else None,
+                        user_key=uid,
+                    ).ainvoke({"text": normalized, "memory": memory})
                     if hindi:
                         turn["reply"] = hinglish.localize(turn)
             except Rejected as error:
@@ -100,7 +119,7 @@ async def respond(request, message, token, emit):
                        "Please review the cart and budget.")}
             saved = turn.get("memory", {})
             return {**{k: turn[k] for k in ("reply", "kind", "usage", "cart", "order") if k in turn},
-                    "tools": trace}
+                    "tools": trace, "_streamed": streamed_any}
     except Exception as error:
         raise HTTPException(503, "Chat unavailable. Check order status before retrying.") from error
     finally:
@@ -116,7 +135,9 @@ def credential(auth_header=Depends(auth.bearer)):
 @router.post("/chat")
 async def chat(request: Request, body: Message, token=Depends(credential)):
     auth.check_rate_limit(request, "chat", int(os.getenv("CHAT_RATE_LIMIT", "60")))
-    return await respond(request, body.message, token, lambda *_: None)
+    result = await respond(request, body.message, token, lambda *_: None)
+    result.pop("_streamed", None)
+    return result
 
 
 @router.post("/chat/stream")
@@ -135,9 +156,11 @@ async def stream(request: Request, body: Message, token=Depends(credential)):
 
         async def run():
             try:
-                result = await respond(request, body.message, token, emit)
-                for word in result["reply"].split(" "):
-                    emit("delta", {"text": word + " "})
+                result = await respond(request, body.message, token, emit, stream_mode=True)
+                already_streamed = result.pop("_streamed", False)
+                if not already_streamed:
+                    for word in result["reply"].split(" "):
+                        emit("delta", {"text": word + " "})
                 emit("result", result)
             except HTTPException as exc:
                 emit("error", {"detail": exc.detail})

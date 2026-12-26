@@ -33,7 +33,7 @@ ALLERGIES = {"peanut": r"peanuts?|groundnuts?", "tree_nut": r"tree[ _-]?nuts?|ca
              "dairy": r"dairy|milk|lactose", "egg": "eggs?", "soy": "soy|soya",
              "gluten": "gluten|wheat", "shellfish": "shellfish|prawns?|shrimp|crab"}
 FOODS = set("""aloo paratha bhel puri butter chicken chettinad kathi roll chilli paneer chocolate
-brownie chole bhature crab masala dabeli dal makhani egg biryani fried rice fish fry fruit custard
+brownie chole bhature coastal crab masala dabeli dal makhani egg biryani fried rice fish fry fruit custard
 grilled bowl gulab jamun hyderabadi idli sambar jeera kadai kung pao lemon dosa medu vada millet
 khichdi mutton mysore tikka salad pani pav bhaji peanut chikki prawn curry quinoa rasmalai rava
 upma rogan josh schezwan sprouts chaat dum hakka noodles manchurian chinese south north indian
@@ -80,11 +80,15 @@ def parse(text):
     if caps:
         p.budget = min(caps)
     portions = re.sub(money, " ", amounts).strip()
-    qty = re.search(r"\b(?:make (?:it|that)|change (?:it )?to|for|order|get me|add)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b|^(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b", portions)
+    qty = re.search(
+        r"\b(?:make (?:it|that|the [a-z]+(?: [a-z]+){0,3})|change (?:it|(?:the )?[a-z]+(?: [a-z]+){0,3})?\s*to|for|order|get me|add)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b|^(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b",
+        portions,
+    )
     if qty:
         n = qty[1] or qty[2]
         p.quantity = int(n) if n.isdigit() else WORDS[n]
-    p.mild = bool(re.search(r"\b(mild|less spicy|not spicy|low spice)\b", t))
+    p.mild = bool(re.search(
+        r"\b(mild|less spicy|not (?:too |very )?spicy|low spice|no spice|(?:teekha|tikha|spicy) nahi)\b", t))
     p.spicy = not p.mild and bool(re.search(r"\b(spicy|teekha|tikha)\b", t))
     store = re.search(r"\bfrom (?:the )?([a-z ]+ \d+)\b", t)
     if store:
@@ -94,13 +98,17 @@ def parse(text):
     return p
 
 
-async def extract(text):
+async def extract(text, user_key=None):
+    from . import agent_llm
     from .guardrails import sanitize
     cleaned = sanitize(text)
     p = parse(cleaned)
     key = os.getenv("GROQ_API_KEY")
     if not key:
         return p, {"mode": "rules"}
+    quota_reason = agent_llm.acquire_groq_quota(user_key)
+    if quota_reason:
+        return p, {"mode": "fallback", "fallback_reason": quota_reason}
     model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
     payload = {"model": model, "messages": [
         {"role": "system", "content": (
@@ -144,5 +152,7 @@ async def extract(text):
         p.mild |= bool(hints.mild)
         p.spicy |= bool(hints.spicy) and not p.mild
         return p, meta
-    except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError, ValidationError):
-        return p, {"mode": "fallback"}
+    except httpx.HTTPStatusError as exc:
+        return p, {"mode": "fallback", "fallback_reason": f"HTTP {exc.response.status_code}"}
+    except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError, ValidationError) as exc:
+        return p, {"mode": "fallback", "fallback_reason": type(exc).__name__}

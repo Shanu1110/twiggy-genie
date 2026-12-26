@@ -37,10 +37,11 @@ def search(cuisine: str | None = None, diet: Diet | None = None,
            min_rating: float = Query(0, ge=0, le=5),
            max_eta: int | None = Query(None, gt=0),
            min_spice: int = Query(0, ge=0, le=5),
+           query: str | None = Query(None, max_length=80),
            exclude: list[Allergen] = Query(default_factory=list), ctx=Depends(account, scope="function")):
     conn, user, _ = ctx
     return commerce.search(conn, user.profile, cuisine, diet, max_price,
-                           min_rating, max_eta, min_spice, exclude)
+                           min_rating, max_eta, min_spice, exclude, query=query)
 
 
 @router.get("/cart")

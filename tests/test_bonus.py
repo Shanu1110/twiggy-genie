@@ -32,8 +32,11 @@ def invite(api, h):
 
 def test_group_scope(api):
     h = account(api, 700)
+    assert api.get("/api/group", headers=h).json()["active"] is False
     assert api.post("/api/group", headers=h).status_code == 409
     code = invite(api, h)
+    status = api.get("/api/group", headers=h).json()
+    assert status["active"] is True and status["restaurant_id"] == "R001" and "code" not in status
     body = {"code":code, "allergens":["tree_nut"]}
     result = api.post("/api/group/menu", json=body).json()
     assert set(result) == {"restaurant","items"}
@@ -70,6 +73,7 @@ def test_close_link(api, method):
 
 def test_hinglish(api,monkeypatch):
     monkeypatch.delenv("GROQ_API_KEY",raising=False)
+    monkeypatch.setenv("CHAT_RATE_LIMIT", "500")
     h = account(api)
     def say(message):
         return api.post("/api/chat",headers=h,json={"message":message}).json()
@@ -84,6 +88,18 @@ def test_hinglish(api,monkeypatch):
     assert say("do kar do")["cart"]["items"][0]["quantity"] == 2
     assert say("haan ji")["kind"] == "placed"
     assert say("mera order kahan hai")["order"]["status"] == "PLACED"
+
+
+def test_hinglish_negations_and_phrases():
+    from backend import hinglish, intent
+    norm_mild, flag1 = hinglish.normalize("teekha nahi chahiye")
+    assert flag1 and intent.parse(norm_mild).mild and not intent.parse(norm_mild).spicy
+    norm_allergy, flag2 = hinglish.normalize("moongfali aur doodh ke bina")
+    assert flag2 and set(intent.parse(norm_allergy).exclude) == {"peanut", "dairy"}
+    norm_qty, flag3 = hinglish.normalize("2 dosa kar do")
+    assert flag3 and intent.parse(norm_qty).quantity == 2 and "dosa" in intent.parse(norm_qty).terms
+    norm_yes, flag4 = hinglish.normalize("haan ji, order kar do")
+    assert flag4 and norm_yes == "yes"
 
 
 def test_city_weather(api,monkeypatch):

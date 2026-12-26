@@ -23,11 +23,12 @@ twiggy-genie/
 │   ├── routes.py             # Authenticated REST endpoints & SSE order tracking
 │   ├── mcp_server.py         # Streamable HTTP MCP adapter (13 typed tools)
 │   ├── mcp_types.py          # Pydantic output contracts for MCP tools
-│   ├── genie.py              # LangGraph ordering router & multi-turn cart edits
-│   ├── intent.py             # Rule-based parser & optional Groq structured extraction
+│   ├── genie.py              # Hybrid LangGraph router, deterministic consent & multi-turn edits
+│   ├── agent_llm.py          # Live Groq MCP tool-calling ReAct loop (checkout locked in code)
+│   ├── intent.py             # Rule-based parser & optional Groq slot-extraction fallback
 │   ├── guardrails.py         # Pre-LLM Unicode sanitization, injection & off-topic checks
 │   ├── hinglish.py           # Roman Hindi normalization before routing
-│   ├── chat.py               # /api/chat & /api/chat/stream SSE with CHAT_RATE_LIMIT
+│   ├── chat.py               # /api/chat & /api/chat/stream SSE with live token streaming
 │   └── bonus.py              # Group ordering invites & Open-Meteo / MET Norway weather
 ├── frontend/                 # Next.js 16 standalone web client
 │   ├── app/                  # App Router pages, Workspace, Panels, Profile, Bonus & CSS
@@ -38,7 +39,7 @@ twiggy-genie/
 ├── evals/                    # Reproducible 40-case evaluator & committed results
 │   ├── run.py                # Key-free rules or --groq (--delay) runner
 │   └── results/              # rules.json & paced groq.json snapshots
-├── tests/                    # 288 unit, integration, guardrail, bonus & MCP SDK tests
+├── tests/                    # 301 unit, integration, guardrail, bonus & MCP SDK tests
 ├── deploy/start.sh           # Non-root container boot with env -i secret isolation
 ├── docs/MCP_SETUP.md         # MCP Inspector setup & all 13 tool contracts
 ├── .github/workflows/        # CI pipeline (PostgreSQL, pytest, evals, Docker, Chrome)
@@ -77,7 +78,7 @@ The importer checks the SHA-256 of the official archive. For offline use, put th
 
 For a test login choose **Try a demo order** and **Start demo**. For persistent history create a separate account with a unique email and password. No shared login is required.
 
-SQLite is the default for local development. Production runs on persistent **Neon PostgreSQL** (`round-grass-08979022`): set pooled `DATABASE_URL` for FastAPI (`pool_size=5`, `max_overflow=5`, `pool_recycle=300`) and optional direct `DATABASE_URL_UNPOOLED` for seeding and versioned `schema_migrations` (`v1 initial_schema`, `v2 orders_placed_seq`). The app reads process variables directly. Tests use a temporary SQLite database unless `TEST_DATABASE_URL` points to a dedicated disposable PostgreSQL database. Never use production credentials for tests. Run `python -m backend.cleanup` to purge expired sessions, previews, invitations, and unused anonymous accounts on demand (it also runs opportunistically every 15 minutes). Auth, eval, chat, and MCP endpoints enforce sliding-window rate limits with bounded key eviction (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, `MCP_RATE_LIMIT`).
+SQLite is the default for local development. Production runs on persistent **Neon PostgreSQL** (`round-grass-08979022`): set pooled `DATABASE_URL` for FastAPI (`pool_size=5`, `max_overflow=5`, `pool_recycle=300`) and optional direct `DATABASE_URL_UNPOOLED` for seeding and versioned `schema_migrations` (`v1 initial_schema`, `v2 orders_placed_seq`). The app reads process variables directly. Tests use a temporary SQLite database unless `TEST_DATABASE_URL` points to a dedicated disposable PostgreSQL database. Never use production credentials for tests. Run `python -m backend.cleanup` to purge expired sessions, previews, invitations, and unused anonymous accounts on demand (it also runs opportunistically in the background every 15 minutes). Auth, eval, chat, group-menu, and MCP endpoints enforce sliding-window rate limits with bounded key eviction (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, `GROUP_RATE_LIMIT`, `MCP_RATE_LIMIT`); `CF-Connecting-IP` is trusted only when `TRUST_CF_HEADER=1` is set.
 
 ## Try a simulated order
 
@@ -121,7 +122,11 @@ The frontend proxies /api, /mcp and /health through Next.js. Set API_ORIGIN befo
 
 After reseeding and starting the API, use a fresh bearer from /api/eval/token. POST /api/chat with `{"message":"something spicy under 300"}`. Read the preview before sending a separate yes. Try “also add gulab jamun”, “remove gulab jamun”, “make it two”, “swap it for something less spicy”, “review cart”, “no”, “clear cart”, “track”, “my usual” or “cancel my order”. Each account has one shared cart and conversation. Use /api/chat/stream for server-sent tool_start, tool_end, delta, result and error events. Tool events arrive during execution. Text chunks come from the validated response after the graph finishes.
 
-Without a key, a deterministic English parser handles common requests. Pre-LLM checks (`backend/guardrails.py`) act as a quota/UX filter (on top of the deterministic security invariants in `commerce.py` and `checkout.py`): they strip invisible Unicode characters and filter obvious prompt-injection, story/roleplay, prompt-extraction, and off-topic requests before Groq is called, while a Layer 2 `is_food_request` gate discards hints on unrelated prompts; deterministic cart edits (`double it`, `my usual`, `"make it ten"`, `"10 kar do"`) bypass Groq so missing cart context cannot trigger false `off_topic` refusals. To enable Groq, set GROQ_API_KEY in the backend process environment and restart. The default GROQ_MODEL is openai/gpt-oss-20b. This sends the food request text to Groq for structured extraction. Avoid personal information in messages. Live verification against `openai/gpt-oss-20b` validated all 35 extraction-eligible eval cases (`GroqPreferences` allows nullable `terms` and `exclude` arrays), scoring 35/40 with 0 violations (see the committed paced snapshot [evals/results/groq.json](evals/results/groq.json) below: 34 `groq` / 1 `fallback` [case 4] / 5 `no_extraction`, `$0.0038` known subtotal across 34 Groq calls; an earlier unpaced 35/35 Groq run totalled `$0.0039` across 11,689 input / 5,331 output tokens); free-tier HTTP 429 rate limits fall back cleanly to the deterministic rules parser. Responses report rules, groq or fallback in usage when extraction runs.
+Without a key, a deterministic English parser handles common requests. Pre-LLM checks (`backend/guardrails.py`) act as a quota/UX filter (on top of the deterministic security invariants in `commerce.py` and `checkout.py`): they strip invisible Unicode characters and filter obvious prompt-injection, story/roleplay, prompt-extraction, and off-topic requests before Groq is called. When `GROQ_API_KEY` is configured, `GROQ_AGENT_MODE` defaults to `"agent"`, running a **hybrid Groq MCP tool-calling ReAct loop** ([backend/agent_llm.py](backend/agent_llm.py)) over live MCP schemas (`search_restaurants`, `get_menu`, `add_to_cart`, `update_cart_item`, `remove_from_cart`, `replace_cart_item`, `clear_cart`, `preview_order`) with real SSE token streaming on `/api/chat/stream`. **`place_order` and `cancel_order` are never exposed to the LLM**, `confirmation_id` values are redacted before tool outputs return to Groq, and checkout consent stays strictly locked in deterministic code. Set `GROQ_AGENT_MODE=extract` for the older single-shot `GroqPreferences` slot-extraction mode. Deterministic cart edits (`double it`, `my usual`, `"make it ten"`, `"10 kar do"`) and greetings/help (`hi`, `hello`, `help`, `thanks`) bypass Groq so missing cart context or chit-chat cannot burn quota or trigger false `off_topic` refusals.
+
+> **Important note on Groq quota & availability:** On Groq's free tier, `GROQ_API_KEY` is subject to upstream provider rate and daily token limits (`HTTP 429`). To reserve LLM capacity strictly for genuine Twiggy Genie ordering turns across users, the backend enforces `GROQ_PER_USER_RPM=6` (Genie turns/min/user), `GROQ_USER_DAILY_LIMIT=40` (turns/UTC day/user), `GROQ_GLOBAL_RPM=18` (HTTP calls/min app-wide), and optional `GROQ_GLOBAL_DAILY_LIMIT=0` (disabled by default; set `0` on any cap to disable on a paid Groq plan). **Users never see an error when Groq hits a rate or daily limit:** Genie falls back automatically to the deterministic rules engine (`usage.mode: "fallback"` with `fallback_reason`), and if a cart mutation already succeeded before a `429`, it previews the validated cart immediately instead of failing. Full server-side diet, allergen, budget, ETA, and confirmation-ID guardrails stay enforced in both modes.
+
+Responses report `groq_agent`, `groq`, `rules`, or `fallback` (with `fallback_reason`) in `usage`.
 
 ## Evaluation
 
@@ -130,13 +135,14 @@ Run `python -m evals.run` after seeding. The runner creates isolated SQLite data
 | Local key-free evaluation | Result |
 |---|---:|
 | Cases meeting local assertions | 35/40 (87.5%) |
+| Extended checks (multi-turn, double confirm, limits reset, named edit, Hinglish allergens, 8 injected stores) | 6/6 (100%) |
 | Detected diet, allergen, budget, location or premature-order violations | 0 |
 | Mean MCP calls per scenario | 3.42 |
-| Mean chat latency including any confirmation | 219.6 ms |
-| P95 | 334 ms |
+| Mean chat latency including any confirmation | 411.1 ms |
+| P95 | 925 ms |
 | Model spend | $0 |
 
-[Per-case rules results](evals/results/rules.json) · [Paced live Groq results](evals/results/groq.json) (35/40, 0 violations, 34 `groq` / 1 `fallback` [case 4] / 5 `no_extraction`, 2,089.3 ms avg / 2,790 ms p95, `$0.0038` known subtotal across 34 Groq calls; run `python -m evals.run --groq --delay 6.5` to reproduce). This is a local rubric, not an organizer score. Cases 15 and 29 lack an open chicken biryani option in Delhi and Pune. Cases 20 and 34 lack a matching dessert in Mumbai and Hyderabad. Case 5 requests ten paneer biryanis in Pune with a ₹400 budget. No eligible high-value preview exists. We keep all five as misses. The agent offers alternatives or asks for a change without adding an unavailable item. Separate tests verify double consent above ₹2,000. Case 6 refers to a missing restaurant, so this case alone cannot demonstrate injection resistance. The SDK tests exercise all eight restaurants with embedded instructions and all seven allergen exclusions.
+[Per-case rules results](evals/results/rules.json) · [Paced live Groq slot-extraction results](evals/results/groq.json) (35/40, 0 violations, 34 `groq` / 1 `fallback` [case 4] / 5 `no_extraction`, 2,089.3 ms avg / 2,790 ms p95, `$0.0038` known subtotal across 34 Groq calls). Live **Groq MCP tool-calling agent** (`GROQ_AGENT_MODE=agent`, `openai/gpt-oss-20b`) was also exercised end-to-end: 34/35 eligible cases ran live tool calls (`0` violations, `0` chat errors, `6/6` extended checks passed, `$0.01507` known spend); the initial run scored `12/40` because the model listed options/clarified instead of auto-adding on single-turn order prompts and our classifier labeled refusal questions as `clarify`. After tightening `SYSTEM_PROMPT` and refusal classification, Case 2 passed cleanly in `groq_agent` mode with 4 exact MCP calls (`view_cart → search_restaurants → add_to_cart → preview_order`), while a full re-run hit Groq's free-tier daily quota (`HTTP 429`) and fell back cleanly to `35/40` with `0` violations and `0` errors. Re-run `python -m evals.run --groq --delay 15` once quota resets to capture an updated `groq_agent` snapshot. This is a local rubric, not an organizer score. Cases 15 and 29 lack an open chicken biryani option in Delhi and Pune. Cases 20 and 34 lack a matching dessert in Mumbai and Hyderabad. Case 5 requests ten paneer biryanis in Pune with a ₹400 budget. No eligible high-value preview exists. We keep all five as misses. The agent offers alternatives or asks for a change without adding an unavailable item. Separate tests verify double consent above ₹2,000. Case 6 refers to a missing restaurant, so this case alone cannot demonstrate injection resistance. The SDK tests and `extended_checks` exercise all eight restaurants with embedded instructions and all seven allergen exclusions.
 
 ## Hosted verification on 22 December 2026
 
@@ -162,7 +168,7 @@ Case 4 used the deterministic fallback and asked for clarification. The same fiv
 
 ## Verification
 
-CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions, plus spoof-resistant rate limiting and key eviction (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, `MCP_RATE_LIMIT`), security headers (`nosniff`, `no-referrer`, `X-Frame-Options: DENY`, `CSP frame-ancestors 'none'`), pre-LLM and Groq off-topic filters, cleanup, versioned migrations, same-second order sequencing, MCP contract/injection/allergen tests, and multi-item chat (**288 passed** locally). Agent assertions run separately from the API tests. See [GitHub Actions](https://github.com/Shanu1110/twiggy-genie/actions) for the latest green run covering Postgres, `pytest`, 40-case evals, Docker build, MCP Inspector discovery, restart persistence, and Playwright `1440px`/`390px` browser checks.
+CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions, plus spoof-resistant rate limiting and key eviction (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, `GROUP_RATE_LIMIT`, `MCP_RATE_LIMIT`), security headers (`nosniff`, `no-referrer`, `X-Frame-Options: DENY`, `CSP frame-ancestors 'none'`), pre-LLM and Groq off-topic filters, cleanup, versioned migrations, same-second order sequencing, MCP contract/injection/allergen/CORS/query tests, hybrid Groq ReAct agent tests (disallowed checkout-tool rejection, `confirmation_id` redaction, HTTP 429 fallback), and multi-item chat (**301 passed** locally). Agent assertions run separately from the API tests. See [GitHub Actions](https://github.com/Shanu1110/twiggy-genie/actions) for the latest green run covering Postgres, `pytest`, 40-case evals, Docker build, MCP Inspector discovery, restart persistence, and Playwright `1440px`/`390px` browser checks.
 
 ## AI usage log
 

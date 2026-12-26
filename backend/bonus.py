@@ -1,5 +1,6 @@
 """Add-only group links and optional city-level weather data."""
 import math
+import os
 import secrets
 import time
 
@@ -13,6 +14,17 @@ from .database import dishes, invitations, restaurants, users
 
 router = APIRouter(prefix="/api")
 HOST = Depends(auth.account, scope="function")
+
+
+@router.get("/group")
+def status(ctx=HOST):
+    conn, user, _ = ctx
+    row = conn.execute(select(invitations).where(
+        invitations.c.user_id == user.id, invitations.c.expires > int(time.time())
+    )).first()
+    if not row:
+        return {"active": False, "expires": None, "restaurant_id": None}
+    return {"active": True, "expires": row.expires, "restaurant_id": row.restaurant_id}
 
 
 @router.post("/group")
@@ -46,6 +58,7 @@ class Guest(auth.Inputs):
 @router.post("/group/menu")
 def contribute(body: Guest, request: Request):
     """Guest access cannot read host identity, address, order history or approval."""
+    auth.check_rate_limit(request, "group_menu", int(os.getenv("GROUP_RATE_LIMIT", "120")))
     with request.app.state.db.begin() as conn:
         if conn.dialect.name == "sqlite":
             conn.exec_driver_sql("BEGIN IMMEDIATE")

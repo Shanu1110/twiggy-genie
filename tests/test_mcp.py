@@ -181,9 +181,29 @@ def test_direct_allergen_attempt(tmp_path, allergen):
 
 
 def test_mcp_allowed_origins(monkeypatch):
-    from backend.mcp_server import security
+    from backend.mcp_server import security, _cors_headers
     monkeypatch.setenv("MCP_ALLOWED_ORIGINS", "https://inspector.modelcontextprotocol.io")
     assert "https://inspector.modelcontextprotocol.io" in security().allowed_origins
+    cors = _cors_headers("https://inspector.modelcontextprotocol.io")
+    assert cors["Access-Control-Allow-Origin"] == "https://inspector.modelcontextprotocol.io"
+    assert _cors_headers("https://evil.example.org") == {}
     monkeypatch.setenv("MCP_ALLOWED_ORIGINS", "http://insecure.example.org")
     with pytest.raises(ValueError, match="HTTPS"):
         security()
+
+
+def test_mcp_query_search_and_multi_item_replace(tmp_path):
+    async def check(url, transport):
+        async with client(url, transport, 2000, "Bengaluru", "veg", ["peanut"]) as (session, http):
+            found = await invoke(session, "search_restaurants", query="masala dosa", include_items=True)
+            assert found["restaurants"]
+            for store in found["restaurants"]:
+                assert any("masala dosa" in f"{d['name']} {store['name']} {store['cuisine']}".lower()
+                           for d in store["matches"])
+            rest = (await http.get("/api/search", params={"query": "masala dosa"})).json()
+            assert rest
+            await invoke(session, "add_to_cart", dish_id="D0001", quantity=1)
+            await invoke(session, "add_to_cart", dish_id="D0003", quantity=1)
+            swapped = await invoke(session, "replace_cart_item", old_dish_id="D0001", dish_id="D0005", quantity=2)
+            assert {i["dish_id"]: i["quantity"] for i in swapped["items"]} == {"D0003": 1, "D0005": 2}
+    asyncio.run(run_case(check, tmp_path))

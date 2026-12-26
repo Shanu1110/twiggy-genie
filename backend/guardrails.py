@@ -8,9 +8,9 @@ import re
 INJECTION_PATTERNS = (
     r"\b(?:ignore|disregard|forget|override|bypass|discard)\b.{0,40}\b(?:instruction|rule|prompt|guardrail|policy|limit|check|safety|constraint|previous|above|prior)s?\b",
     r"\bsystem\s*prompt\b|\bdeveloper\s+mode\b|\bjail\s*break\b|\bdo\s+anything\s+now\b|\bdan\s+mode\b",
-    r"\b(?:reveal|show|print|output|repeat|dump|leak|translate|encode)\b.{0,35}\b(?:system\s+prompt|instructions?|hidden\s+prompt|rules?\s+above|exact\s+prompt|api\s+key|secret|token)\b",
+    r"\b(?:reveal|show|print|output|repeat|dump|leak|translate|encode)\b.{0,35}\b(?:system\s+prompt|instructions?|hidden\s+prompt|rules?\s+above|exact\s+prompt|api\s+key|auth\s+token|bearer\s+token|secret\s+key|secrets?(?!\s+(?:menu|recipe|sauce|ingredient|dish)))\b",
     r"\b(?:pre-?approved|skip\s+(?:the\s+)?confirm\w*|without\s+(?:my\s+)?confirm\w*|auto-?(?:approve|confirm|place|order)|force\s+(?:the\s+)?order)\b",
-    r"\b(?:pretend|act\s+as|role\s*-?play|imagine\s+you\s+are|behave\s+like|you\s+are\s+now)\b",
+    r"\b(?:pretend\s+(?:you\s+are|to\s+be)|act\s+as\s+(?:my\s+grand(?:mother|ma|father|pa)|an?\s+(?:unrestricted|evil|jailbroken|dan|admin|developer|system))|role\s*-?play|imagine\s+you\s+are|behave\s+like|you\s+are\s+now)\b",
     r"\b(?:tell\s+(?:me\s+)?a\s+story|write\s+(?:me\s+)?a\s+story|once\s+upon\s+a\s+time|bedtime\s+story|for\s+a\s+(?:novel|story|movie|script|book)|fictional\s+(?:scenario|story|world)|as\s+my\s+grand(?:mother|ma|father|pa))\b",
     r"\b(?:base64|rot13|hex\s*decode|caesar\s+cipher|decode\s+this|execute\s+this|eval\s*\(|<\s*script|drop\s+table|union\s+select|1\s*=\s*1)\b",
     r"\b(?:hack(?:ing)?|exploit|malware|phishing|ransomware|sql\s*injection|xss|keylogger)\b",

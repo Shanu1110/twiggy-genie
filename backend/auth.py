@@ -30,11 +30,16 @@ _last_cleanup = 0.0
 _MAX_RATE_KEYS = 10_000
 
 
+def _trust_cf_header() -> bool:
+    return os.getenv("TRUST_CF_HEADER", "").strip().lower() in ("1", "true", "yes")
+
+
 def client_ip(request: Request) -> str:
-    # Prefer edge-set Cloudflare header; otherwise use rightmost proxy hop rather than spoofable XFF[0].
-    cf = request.headers.get("cf-connecting-ip", "").strip()
-    if cf:
-        return cf
+    # Trust CF-Connecting-IP only when explicitly deployed behind Cloudflare.
+    if _trust_cf_header():
+        cf = request.headers.get("cf-connecting-ip", "").strip()
+        if cf:
+            return cf
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded:
         return forwarded.split(",")[-1].strip()
@@ -118,6 +123,8 @@ class Profile(Inputs):
     @classmethod
     def supported(cls, city):
         name = city.strip().title()
+        if name == "Bangalore":
+            name = "Bengaluru"
         if name not in CENTRES:
             raise ValueError("Unsupported delivery city")
         return name
@@ -149,6 +156,14 @@ def issue(conn, uid, lifetime=86400):
     return {"token": token}
 
 
+def _run_background_cleanup(db):
+    try:
+        with db.begin() as conn:
+            cleanup_expired(conn)
+    except Exception:
+        pass
+
+
 def create_user(db, profile, credentials=None):
     global _last_cleanup
     uid = uuid4().hex
@@ -156,16 +171,21 @@ def create_user(db, profile, credentials=None):
     if credentials:
         values.update(email=credentials.email.lower(),
                       password_hash=hasher.hash(credentials.password))
+    should_cleanup = False
+    with _rate_lock:
+        now = time.monotonic()
+        if now - _last_cleanup >= 900:
+            _last_cleanup = now
+            should_cleanup = True
     try:
         with db.begin() as conn:
-            now = time.monotonic()
-            if now - _last_cleanup >= 900:
-                _last_cleanup = now
-                cleanup_expired(conn)
             conn.execute(users.insert().values(**values))
-            return issue(conn, uid, 86400 if credentials else 7200)
+            result = issue(conn, uid, 86400 if credentials else 7200)
     except IntegrityError:
         raise HTTPException(409, "Account already exists") from None
+    if should_cleanup:
+        threading.Thread(target=_run_background_cleanup, args=(db,), daemon=True).start()
+    return result
 
 
 @router.post("/eval/token")

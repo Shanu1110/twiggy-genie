@@ -261,6 +261,13 @@ def test_rate_limit_and_cleanup(api, db, monkeypatch):
     assert len(remaining_orders) >= 1
 
 
+def test_bangalore_city_alias(api):
+    res = api.post("/api/eval/token", json={**PROFILE, "city": "Bangalore"})
+    assert res.status_code == 200
+    h = {"Authorization": "Bearer " + res.json()["token"]}
+    assert api.get("/api/profile", headers=h).json()["city"] == "Bengaluru"
+
+
 def test_same_second_order_sequence(api):
     h = fresh(api, budget=5000)
     add(api, h, "D0001")

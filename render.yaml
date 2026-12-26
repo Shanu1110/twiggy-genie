@@ -15,5 +15,17 @@ services:
         sync: false
       - key: GROQ_MODEL
         value: openai/gpt-oss-20b
+      - key: GROQ_AGENT_MODE
+        value: agent
+      - key: GROQ_PER_USER_RPM
+        value: "6"
+      - key: GROQ_USER_DAILY_LIMIT
+        value: "40"
+      - key: GROQ_GLOBAL_RPM
+        value: "18"
+      - key: GROQ_GLOBAL_DAILY_LIMIT
+        value: "0"
+      - key: TRUST_CF_HEADER
+        value: "1"
       - key: MCP_ALLOWED_ORIGINS
         sync: false

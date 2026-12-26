@@ -38,12 +38,17 @@ export function Voice({setInput,busy,read,setRead}:{setInput:(s:string)=>void;bu
 
 export function Group({token,cart,busy,onUpdate}:{token:string;cart:Cart;busy:boolean;onUpdate:(c:Cart)=>void}){
   const [link,setLink]=useState("");
+  const [activeExpiry,setActiveExpiry]=useState<number|null>(null);
   const [message,setMessage]=useState("");
   const [working,setWorking]=useState(false);
   const current=useRef({onUpdate,busy,cart});
   current.current={onUpdate,busy,cart};
   useEffect(()=>{
-    if(!cart.items.length){setLink("");setMessage("");return}
+    if(!cart.items.length){setLink("");setActiveExpiry(null);setMessage("");return}
+    let cancelled=false;
+    api<{active:boolean;expires:number|null}>("group",token)
+      .then(s=>{if(!cancelled && s.active && s.expires) setActiveExpiry(s.expires)})
+      .catch(()=>{});
     const tick=window.setInterval(async()=>{
       if(current.current.busy || document.hidden) return;
       const before=current.current.cart;
@@ -54,25 +59,27 @@ export function Group({token,cart,busy,onUpdate}:{token:string;cart:Cart;busy:bo
         }
       }catch{setMessage("Cart sync paused. Check your cart before confirming.")}
     },4000);
-    return ()=>clearInterval(tick);
+    return ()=>{cancelled=true;clearInterval(tick)};
   },[token,cart.restaurant_id]);
   async function share(create:boolean){
     setWorking(true);
     try{
-      const result=await api<{code:string}>("group",token,create?"POST":"DELETE");
-      setLink(create?location.origin+"/join#"+result.code:"");
+      const result=await api<{code?:string;expires?:number}>("group",token,create?"POST":"DELETE");
+      setLink(create && result.code?location.origin+"/join#"+result.code:"");
+      setActiveExpiry(create && result.expires?result.expires:null);
       setMessage(create?"Link ready. Only share it with friends.":"Invitations closed.");
     }catch(e){setMessage(e instanceof Error?e.message:"Try again.")}
     finally{setWorking(false)}
   }
   if(!cart.items.length)return null;
+  const minsLeft=activeExpiry?Math.max(1,Math.ceil((activeExpiry-Math.floor(Date.now()/1000))/60)):null;
   return <section className="panel group">
     <strong><Users size={16}/> Group order</strong>
-    <small>Anyone with the link can add dishes here for 30 minutes. Only you can check out.</small>
+    <small>{minsLeft && !link?`Active invite expires in ~${minsLeft} min. Replace link to get a fresh URL.`:"Anyone with the link can add dishes here for 30 minutes. Only you can check out."}</small>
     {link && <><input readOnly aria-label="Invitation link" value={link} onFocus={e=>e.target.select()}/>
       <button className="outline" onClick={async()=>{try{await navigator.clipboard.writeText(link);setMessage("Link copied.")}catch{setMessage("Select and copy the link above.")}}}><Copy size={14}/> Copy link</button></>}
     <div className="between">
-      <button disabled={working||busy} className="link" onClick={()=>share(true)}>{link?"Replace link":"Create invite"}</button>
+      <button disabled={working||busy} className="link" onClick={()=>share(true)}>{link||activeExpiry?"Replace link":"Create invite"}</button>
       <button disabled={working||busy} className="link" onClick={()=>share(false)}>Stop sharing</button>
     </div>
     <small role="status">{message}</small>

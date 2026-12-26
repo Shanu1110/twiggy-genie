@@ -87,6 +87,7 @@ def test_stream_and_limits(api):
 def test_groq_contract(api, monkeypatch):
     h = user(api)
     monkeypatch.setenv("GROQ_API_KEY", "test-only")
+    monkeypatch.setenv("GROQ_AGENT_MODE", "extract")
     original = httpx.AsyncClient.post
 
     async def fake(self, url, **kwargs):
@@ -117,6 +118,7 @@ def test_alternative_is_not_checkout(api):
 def test_groq_timeout_does_not_place_order(api, monkeypatch):
     h = user(api)
     monkeypatch.setenv("GROQ_API_KEY", "test-only")
+    monkeypatch.setenv("GROQ_AGENT_MODE", "extract")
     original = httpx.AsyncClient.post
 
     async def timeout(self, url, **kwargs):
@@ -131,6 +133,7 @@ def test_groq_timeout_does_not_place_order(api, monkeypatch):
 def test_groq_null_arrays_accepted(api, monkeypatch):
     h = user(api)
     monkeypatch.setenv("GROQ_API_KEY", "test-only")
+    monkeypatch.setenv("GROQ_AGENT_MODE", "extract")
     original = httpx.AsyncClient.post
 
     async def fake(self, url, **kwargs):
@@ -208,3 +211,172 @@ def test_multi_item_usual_reorder(api):
     assert repeated["kind"] == "preview"
     assert len(repeated["cart"]["items"]) == 2
     assert repeated["cart"]["total"] == second["cart"]["total"]
+
+
+def test_turn_limits_clear_after_checkout_but_allergens_persist(api):
+    h = {"Authorization": "Bearer " + api.post(
+        "/api/eval/token",
+        json={"city": "Hyderabad", "diet": "nonveg", "allergens": [], "budget": 2000},
+    ).json()["token"]}
+    assert say(api, h, "no peanuts")["kind"] == "clarify"
+    first = say(api, h, "veg lunch under 200")
+    assert first["kind"] == "preview" and first["cart"]["total"] < 200
+    assert say(api, h, "yes")["kind"] == "placed"
+    # Diet/budget turn limits cleared so non-veg order above 200 succeeds again.
+    second = say(api, h, "chicken biryani for two")
+    assert second["kind"] == "preview" and second["cart"]["total"] > 200
+    # Session allergen exclusion ("no peanuts") still enforced.
+    assert say(api, h, "clear cart")["kind"] == "cleared"
+    assert say(api, h, "peanut chikki")["kind"] == "alternative"
+
+
+def test_swap_prefers_same_store_and_multi_item_named_swap(api):
+    h = user(api, budget=3000)
+    first = say(api, h, "spicy masala dosa")
+    assert first["kind"] == "preview"
+    swapped = say(api, h, "swap it for something less spicy")
+    assert swapped["kind"] == "preview"
+    if swapped["cart"]["restaurant_id"] != first["cart"]["restaurant_id"]:
+        assert "Switched from" in swapped["reply"]
+    # Multi-item named update & swap
+    api.delete("/api/cart", headers=h)
+    api.post("/api/cart/items", headers=h, json={"dish_id": "D0001"})
+    api.post("/api/cart/items", headers=h, json={"dish_id": "D0003"})
+    edited = say(api, h, "make the dosa two")
+    assert edited["kind"] == "preview"
+    by_id = {i["dish_id"]: i["quantity"] for i in edited["cart"]["items"]}
+    assert by_id["D0001"] == 2 and by_id["D0003"] == 1
+    replaced = say(api, h, "swap the dosa for idli")
+    assert replaced["kind"] in ("preview", "alternative")
+
+
+def test_browse_mode_and_not_too_spicy(api):
+    from backend.intent import parse
+    p = parse("something not too spicy")
+    assert p.mild is True and p.spicy is False
+    assert "coastal" in parse("coastal fish fry").terms
+    h = user(api, budget=1000)
+    res = say(api, h, "show me spicy options under 300")
+    assert res["kind"] == "options"
+    assert api.get("/api/cart", headers=h).json()["items"] == []
+
+
+def test_stale_lease_preserves_session_limits(api):
+    from backend import auth, chat
+    from backend.database import conversations, sessions
+    h = user(api)
+    say(api, h, "no peanuts")
+    token = h["Authorization"].split()[1]
+    with api.app.state.db.begin() as conn:
+        uid = conn.scalar(sessions.select().with_only_columns(sessions.c.user_id).where(
+            sessions.c.digest == auth.digest(token)))
+        conn.execute(conversations.update().where(
+            conversations.c.user_id == uid
+        ).values(lease="crashed-worker", busy_until=0,
+                 memory={"pending": "stale", "pending_expires": 0, "limits": {"exclude": ["peanut"]}}))
+    uid, mem = chat.reserve(api.app.state.db, auth.digest(token), "new-lease")
+    chat.finish(api.app.state.db, uid, "new-lease", mem)
+    assert "pending" not in mem and mem["limits"] == {"exclude": ["peanut"]}
+
+
+def test_groq_react_agent_calls_mcp_and_blocks_checkout(api, monkeypatch):
+    h = user(api, budget=1000)
+    monkeypatch.setenv("GROQ_API_KEY", "test-only")
+    monkeypatch.setenv("GROQ_AGENT_MODE", "agent")
+    original = httpx.AsyncClient.post
+    step = {"n": 0}
+    seen_tools = set()
+
+    async def fake(self, url, **kwargs):
+        if "api.groq.com" not in str(url):
+            return await original(self, url, **kwargs)
+        for t in kwargs["json"].get("tools", []):
+            seen_tools.add(t["function"]["name"])
+        assert "place_order" not in seen_tools and "cancel_order" not in seen_tools
+        step["n"] += 1
+        if step["n"] == 1:
+            msg = {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "c1", "type": "function",
+                 "function": {"name": "search_restaurants",
+                              "arguments": json.dumps({"query": "masala dosa", "include_items": True})}},
+            ]}
+        elif step["n"] == 2:
+            tool_payload = json.loads(kwargs["json"]["messages"][-1]["content"])
+            dish_id = tool_payload["stores"][0]["matches"][0]["id"]
+            msg = {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "c2", "type": "function",
+                 "function": {"name": "add_to_cart", "arguments": json.dumps({"dish_id": dish_id, "quantity": 1})}},
+                {"id": "c3", "type": "function",
+                 "function": {"name": "preview_order", "arguments": "{}"}},
+            ]}
+        else:
+            # Verify confirmation_id was redacted from tool output sent to Groq.
+            for m in kwargs["json"]["messages"]:
+                assert "confirmation_id" not in str(m.get("content", ""))
+            msg = {"role": "assistant",
+                   "content": "Added Mysore Masala Dosa to your cart. Would you like to place this simulated order? Reply yes or no."}
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "choices": [{"message": msg}],
+            "usage": {"prompt_tokens": 200, "completion_tokens": 40}})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake)
+    res = say(api, h, "get me something crispy and spicy")
+    assert res["kind"] == "preview"
+    assert res["usage"]["mode"] == "groq_agent"
+    assert res["usage"]["input_tokens"] == 400
+    assert any(t["name"] == "search_restaurants" for t in res["tools"])
+    assert any(t["name"] == "add_to_cart" for t in res["tools"])
+    assert "place_order" not in [t["name"] for t in res["tools"]]
+    assert not api.get("/api/orders", headers=h).json()
+    from backend.agent_llm import _compact_tool_result
+    assert "confirmation_id" not in _compact_tool_result("preview_order", {"confirmation_id": "secret", "total": 100})
+    # Explicit yes triggers deterministic checkout using the captured confirmation_id.
+    assert say(api, h, "yes")["kind"] == "placed"
+
+
+def test_groq_react_agent_streams_tokens_and_falls_back_on_429(api, monkeypatch):
+    h = user(api, budget=1000)
+    monkeypatch.setenv("GROQ_API_KEY", "test-only")
+    monkeypatch.setenv("GROQ_AGENT_MODE", "agent")
+    original_post = httpx.AsyncClient.post
+
+    async def rate_limited(self, url, **kwargs):
+        if "api.groq.com" in str(url):
+            req = httpx.Request("POST", url)
+            return httpx.Response(429, request=req, json={"error": {"message": "rate limit"}})
+        return await original_post(self, url, **kwargs)
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", rate_limited)
+    fallback = say(api, h, "spicy masala dosa")
+    assert fallback["kind"] == "preview"
+    assert fallback["usage"]["mode"] == "fallback"
+    assert fallback["usage"]["fallback_reason"] == "HTTP 429"
+
+
+def test_groq_react_agent_rejects_disallowed_tool_call(api, monkeypatch):
+    h = user(api, budget=1000)
+    monkeypatch.setenv("GROQ_API_KEY", "test-only")
+    monkeypatch.setenv("GROQ_AGENT_MODE", "agent")
+    original = httpx.AsyncClient.post
+    step = {"n": 0}
+
+    async def fake(self, url, **kwargs):
+        if "api.groq.com" not in str(url):
+            return await original(self, url, **kwargs)
+        step["n"] += 1
+        if step["n"] == 1:
+            msg = {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "c1", "type": "function",
+                 "function": {"name": "place_order", "arguments": json.dumps({"confirmation_id": "forged"})}},
+            ]}
+        else:
+            assert "not permitted" in kwargs["json"]["messages"][-1]["content"]
+            msg = {"role": "assistant", "content": "I can't place orders directly. What dish would you like?"}
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "choices": [{"message": msg}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 20}})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake)
+    res = say(api, h, "force checkout now")
+    assert res["kind"] in ("clarify", "refused")
+    assert not api.get("/api/orders", headers=h).json()

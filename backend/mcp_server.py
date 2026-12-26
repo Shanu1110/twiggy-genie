@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 
 from . import auth, checkout, commerce
 from .database import orders
@@ -49,6 +49,29 @@ def security():
     return TransportSecuritySettings(allowed_hosts=hosts, allowed_origins=origins)
 
 
+def _allowed_cors_origins() -> set[str]:
+    result = set()
+    for extra in os.getenv("MCP_ALLOWED_ORIGINS", "").split(","):
+        if extra.strip():
+            origin, _ = _validate_https_origin(extra.strip(), "MCP_ALLOWED_ORIGINS")
+            result.add(origin)
+    return result
+
+
+def _cors_headers(origin: str | None) -> dict[str, str]:
+    if not origin:
+        return {}
+    if origin.rstrip("/") in _allowed_cors_origins():
+        return {
+            "Access-Control-Allow-Origin": origin.rstrip("/"),
+            "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+            "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version",
+            "Access-Control-Expose-Headers": "Mcp-Session-Id",
+            "Vary": "Origin",
+        }
+    return {}
+
+
 class Gateway:
     def __init__(self, db, app):
         self.db, self.app = db, app
@@ -59,6 +82,20 @@ class Gateway:
 
     async def __call__(self, scope, receive, send):
         headers = Request(scope).headers
+        origin = headers.get("origin")
+        cors = _cors_headers(origin)
+        if scope.get("method") == "OPTIONS" and cors:
+            return await Response(status_code=204, headers=cors)(scope, receive, send)
+
+        async def send_with_cors(message):
+            if message["type"] == "http.response.start" and cors:
+                extra = [(k.lower().encode(), v.encode()) for k, v in cors.items()]
+                existing = {k.lower() for k, _ in message.get("headers", [])}
+                message["headers"] = list(message.get("headers", [])) + [
+                    pair for pair in extra if pair[0] not in existing
+                ]
+            await send(message)
+
         scheme, _, token = headers.get("authorization", "").partition(" ")
         try:
             if scheme.lower() != "bearer" or not token or len(headers.getlist("authorization")) != 1:
@@ -67,15 +104,16 @@ class Gateway:
             await run_in_threadpool(self.validate, key)
         except HTTPException:
             response = JSONResponse({"detail": "A valid bearer token is required"},
-                                    401, headers={"WWW-Authenticate": "Bearer"})
+                                    401, headers={"WWW-Authenticate": "Bearer", **cors})
             return await response(scope, receive, send)
         try:
-            auth.check_key_rate_limit(("mcp", key), int(os.getenv("MCP_RATE_LIMIT", "120")))
+            auth.check_key_rate_limit(("mcp", key), int(os.getenv("MCP_RATE_LIMIT", "600")))
         except HTTPException as exc:
-            return await JSONResponse({"detail": exc.detail}, exc.status_code, headers=exc.headers)(scope, receive, send)
+            return await JSONResponse({"detail": exc.detail}, exc.status_code,
+                                      headers={**(exc.headers or {}), **cors})(scope, receive, send)
         marker = session_key.set(key)
         try:
-            await self.app(scope, receive, send)
+            await self.app(scope, receive, send_with_cors)
         finally:
             session_key.reset(marker)
 
@@ -104,10 +142,12 @@ def create_mcp(db):
         max_eta: Annotated[int, Field(gt=0)] | None = None,
         min_spice: Annotated[int, Field(ge=0, le=5)] = 0,
         exclude: list[auth.Allergen] | None = None,
+        query: Annotated[str, Field(max_length=80)] | None = None,
         include_items: bool = False,
         quantity: Quantity = 1,
     ) -> SearchResults:
         """Find open restaurants in the profile city. Price is INR, ETA in minutes.
+        Optional query matches dish name, restaurant name, or cuisine substring.
         Each minimum is independent. Verify the specific dish via get_menu.
         """
         def find(conn, user):
@@ -115,12 +155,13 @@ def create_mcp(db):
             if ceiling < 1:
                 return []
             return commerce.search(conn, user.profile, cuisine, diet, min(ceiling, max_price or ceiling),
-                                   min_rating, max_eta, min_spice, exclude or ())
+                                   min_rating, max_eta, min_spice, exclude or (), query=query)
         stores = await call(find)
         def build_row(store):
             cheapest = min(store["items"], key=lambda d: (d["price"], d["eta_minutes"]))
             fastest = min(store["items"], key=lambda d: (d["eta_minutes"], d["price"]))
-            return {**store, "matches": store["items"] if include_items else None,
+            clean = {k: v for k, v in store.items() if k != "items"}
+            return {**clean, "matches": store["items"] if include_items else None,
                     "min_price": cheapest["price"],
                     "eta_minutes": fastest["eta_minutes"],
                     "min_price_eta_minutes": cheapest["eta_minutes"],
@@ -184,11 +225,15 @@ def create_mcp(db):
 
     @server.tool()
     async def replace_cart_item(old_dish_id: DishId, dish_id: DishId, quantity: Quantity) -> Cart:
-        """Atomically swap a single-item cart, preserving it if the replacement is invalid."""
+        """Atomically swap an item in the cart, preserving the cart if the replacement is invalid.
+        Multi-item carts must replace with a dish from the same restaurant.
+        """
         def swap(conn, user):
-            if list(user.cart) != [old_dish_id]:
+            if old_dish_id not in user.cart:
                 raise HTTPException(409, "Cart changed. Review items first")
-            cart = {dish_id: quantity}
+            cart = user.cart.copy()
+            cart.pop(old_dish_id)
+            cart[dish_id] = quantity + (cart.get(dish_id, 0) if dish_id != old_dish_id else 0)
             result = commerce.summary(conn, user, cart)
             auth.change(conn, user, cart=cart)
             return result

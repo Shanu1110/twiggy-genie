@@ -29,23 +29,26 @@ def suitable(dish, diet, allergens):
 
 
 def search(conn, profile, cuisine=None, diet=None, max_price=None, min_rating=0,
-           max_eta=None, min_spice=0, exclude=()):
-    query = select(restaurants).where(
+           max_eta=None, min_spice=0, exclude=(), query=None):
+    stmt = select(restaurants).where(
         restaurants.c.city == profile["city"], restaurants.c.is_open.is_(True),
         restaurants.c.rating >= min_rating)
     if cuisine:
-        query = query.where(restaurants.c.cuisine == cuisine.strip().title())
-    stores = {r.id: r for r in conn.execute(query)}
+        stmt = stmt.where(restaurants.c.cuisine == cuisine.strip().title())
+    stores = {r.id: r for r in conn.execute(stmt)}
     results = {}
+    needle = query.strip().lower() if query and query.strip() else None
     ceiling = min(profile["budget"], max_price or profile["budget"])
-    query = select(dishes).where(dishes.c.restaurant_id.in_(stores),
-                                 dishes.c.price <= ceiling, dishes.c.spice_level >= min_spice)
-    for d in conn.execute(query.order_by(dishes.c.id)):
+    stmt = select(dishes).where(dishes.c.restaurant_id.in_(stores),
+                                dishes.c.price <= ceiling, dishes.c.spice_level >= min_spice)
+    for d in conn.execute(stmt.order_by(dishes.c.id)):
         if not suitable(d, profile["diet"], profile["allergens"]):
             continue
         if not suitable(d, diet or profile["diet"], exclude):
             continue
         store = stores[d.restaurant_id]
+        if needle and needle not in f"{d.name} {store.name} {store.cuisine}".lower():
+            continue
         eta = travel_minutes(profile, store) + d.prep_minutes
         if max_eta is not None and eta > max_eta:
             continue
