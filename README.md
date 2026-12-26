@@ -102,11 +102,19 @@ To check the deployed commit, read the `X-Twiggy-Revision` response header on `G
 - Application limits default to 6 turns per minute and 40 per UTC day per user, plus 18 provider calls per minute and no daily cap per process. These counters and cooldowns are in memory. They do not reserve provider capacity. Changing them cannot restore upstream quota.
 - Check the [Groq organization's limits](https://console.groq.com/settings/limits) before judging. Avoid full live rehearsals just before a demo. Use key-free CI and a single live smoke test instead. Both models can become unavailable.
 
-### Optional free provider after Groq
+### Optional providers after Groq
 
-With `GROQ_AGENT_MODE=extract`, set `TWIGGY_OPENROUTER_API_KEY` as a private server environment variable and redeploy. Create a dedicated key in [OpenRouter](https://openrouter.ai/settings/keys). Leave the variable unset to keep the existing Groq-only setup. Never put a key in browser code or Git.
+In extraction mode, both Groq models are tried first. If they are rate-limited or cooling down, Genie tries Google Gemini and then OpenRouter when configured. Unset keys skip the corresponding service. Local rules remain the last fallback. No model can authorize checkout.
 
-Once both configured Groq models return 429 or are cooling down, Genie can make one request to [openrouter/free](https://openrouter.ai/openrouter/free). The route is fixed to free models and requires support for the tool parameters and the no-data-collection provider filter. The router and its selected provider receive the current sanitized message, which can include dietary or allergy details. Sanitization does not remove personal information. Use fictional data for demos. Saved profiles, credentials for other services, chat history and order IDs are not appended.
+**Google Gemini.** Create a dedicated [Google AI Studio key](https://aistudio.google.com/apikey) in an eligible free-tier project with billing disabled. Set only the server secret `TWIGGY_GEMINI_API_KEY` in Render and redeploy. Genie calls Google's direct API for `gemini-3.1-flash-lite`. A timeout, provider error, invalid preference response or cooldown lets OpenRouter take over. Gemini results carry `usage.mode=gemini`. The evaluator counts live calls without assuming a billing tier.
+
+Use fictional requests only. [Google's unpaid terms](https://aistudio.google.com/docs/terms) allow human review and prohibit personal, sensitive or confidential input. The current message goes to Google without profile data or history. Genie skips Gemini for common privacy markers such as explicit allergy declarations and phone numbers. This filter cannot detect all sensitive input.
+
+**OpenRouter.**
+
+With `GROQ_AGENT_MODE=extract`, set `TWIGGY_OPENROUTER_API_KEY` as a private server environment variable and redeploy. Create a dedicated key in [OpenRouter](https://openrouter.ai/settings/keys). Leave both optional keys unset for Groq only. Never put a key in browser code or Git.
+
+If the preceding routes are unavailable, Genie can make one request to [openrouter/free](https://openrouter.ai/openrouter/free). The route is fixed to free models and requires support for the tool parameters and the no-data-collection provider filter. The router and its selected provider receive the current sanitized message, which can include dietary or allergy details. Sanitization does not remove personal information. Use fictional data for demos. Saved profiles, credentials for other services, chat history and order IDs are not appended.
 
 Successful responses show the actual model with `usage.mode=openrouter`. If no compatible provider is available, local rules still work. Application quotas remain enforced. This route never retries cart operations, grants checkout access or changes the autonomous agent. For a controlled smoke test on a private instance, set `GROQ_AGENT_MODE=extract`, test a simulated 429 with `python -m pytest tests/test_agent.py -k free_router`, and check the model label during an actual Groq cooldown.
 

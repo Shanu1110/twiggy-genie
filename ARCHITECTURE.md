@@ -204,4 +204,6 @@ flowchart TD
 The default planner can retry only the read-only preference extraction request on a second Groq model after a provider 429. It checks application quotas before each HTTP attempt and charges the user once per turn. A per-process monotonic clock tracks model cooldowns. The optional autonomous agent does not replay tool sequences on another model. Both paths preserve the explicit checkout gate. The UI and evaluator consume the same per-turn usage metadata.
 
 
+After Groq quota exhaustion, the optional `TWIGGY_GEMINI_API_KEY` enables direct Google Gemini 3.1 Flash-Lite extraction before OpenRouter. Eligible messages use the same preference schema and validation. The Google credential is sent only to Google's API. Common sensitive-data markers skip Gemini. Failed Gemini calls can continue to OpenRouter without replaying any cart operations.
+
 With the optional server secret `TWIGGY_OPENROUTER_API_KEY`, extraction can send the same current message and preference schema to `openrouter/free` after both Groq routes are rate-limited. The router receives its own credential and can only return preference hints. Per-user limits still apply during Groq cooldowns. No account history or checkout capabilities are shared. The model name and provider are shown in the response and counted separately by the evaluator.

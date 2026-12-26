@@ -149,6 +149,18 @@ def parse(text):
 
 _retry_at: dict[tuple[str, str], float] = {}
 
+# Extra precaution for the unpaid demo tier. This is not a general PII detector.
+_PRIVATE_MESSAGE = re.compile(
+    r"@|\d(?:[\s()-]*\d){5,}|\b(?:allerg\w*|intoleran\w*|medical|diagnos\w*|"
+    r"address|phone|email|apartment|street|road|pincode|password|my name is|deliver to)\b", re.I)
+
+
+def _read_preferences(body):
+    fn = body["choices"][0]["message"]["tool_calls"][0]["function"]
+    if fn["name"] != "food_request":
+        raise ValueError("Unexpected function")
+    return GroqPreferences.model_validate_json(fn["arguments"])
+
 
 async def _completion(client, key, payload, user_key):
     """Only preference extraction can be replayed. No commerce action happens here."""
@@ -158,6 +170,9 @@ async def _completion(client, key, payload, user_key):
     backup = os.getenv("GROQ_BACKUP_MODEL", default_backup).strip()
     models = [primary] + ([backup] if backup and backup != primary else [])
     routes = [("groq", model, key) for model in models]
+    gemini_key = os.getenv("TWIGGY_GEMINI_API_KEY", "").strip()
+    if gemini_key and not _PRIVATE_MESSAGE.search(payload["messages"][-1]["content"]):
+        routes.append(("gemini", "gemini-3.1-flash-lite", gemini_key))
     router_key = os.getenv("TWIGGY_OPENROUTER_API_KEY", "").strip()
     if router_key:
         routes.append(("openrouter", "openrouter/free", router_key))
@@ -172,13 +187,33 @@ async def _completion(client, key, payload, user_key):
             url = "https://api.groq.com/openai/v1/chat/completions"
         else:
             reason = None if charged else acquire_user_turn(user_key)
-            url = "https://openrouter.ai/api/v1/chat/completions"
             request["max_tokens"] = request.pop("max_completion_tokens")
-            request["provider"] = {"data_collection": "deny", "require_parameters": True}
+            if provider == "gemini":
+                url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+            else:
+                url = "https://openrouter.ai/api/v1/chat/completions"
+                request["provider"] = {"data_collection": "deny", "require_parameters": True}
         if reason:
             return None, {"mode": "fallback", "fallback_reason": reason}
         charged = True
-        response = await client.post(url, headers={"Authorization": "Bearer " + credential}, json=request)
+        try:
+            response = await client.post(url, headers={"Authorization": "Bearer " + credential}, json=request)
+            if response.status_code != 429:
+                response.raise_for_status()
+                body = response.json()
+                hints = _read_preferences(body)
+                usage = body.get("usage") or {}
+                if not isinstance(usage, dict):
+                    usage = {}
+                return hints, {"mode": provider, "model": body.get("model") or model,
+                               "backup": provider != "groq" or model != primary,
+                               "input_tokens": usage.get("prompt_tokens"),
+                               "output_tokens": usage.get("completion_tokens")}
+        except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError):
+            # Adding Gemini must not remove the existing free router on failure.
+            if provider == "gemini" and router_key:
+                continue
+            raise
         if response.status_code == 429:
             try:
                 pause = max(1, math.ceil(float(response.headers.get("retry-after", "60"))))
@@ -186,13 +221,7 @@ async def _completion(client, key, payload, user_key):
                 pause = 60
             _retry_at[route] = time.monotonic() + pause
             continue
-        response.raise_for_status()
-        body = response.json()
-        if not isinstance(body, dict):
-            raise ValueError("Invalid inference response")
-        return body, {"mode": provider, "model": body.get("model") or model,
-                      "backup": provider != "groq" or model != primary}
-    remaining = min(_retry_at[(p, m)] for p, m, _ in routes) - time.monotonic()
+    remaining = min(_retry_at[(p, m)] for p, m, _ in routes if (p, m) in _retry_at) - time.monotonic()
     return None, {"mode": "fallback", "fallback_reason": "HTTP 429",
                   "retry_after_seconds": max(1, math.ceil(remaining))}
 
@@ -221,16 +250,9 @@ async def extract(text, user_key=None):
         "tool_choice": "required", "temperature": 0, "max_completion_tokens": 1024}
     try:
         async with httpx.AsyncClient(timeout=8) as client:
-            body, meta = await _completion(client, key, payload, user_key)
-            if body is None:
+            hints, meta = await _completion(client, key, payload, user_key)
+            if hints is None:
                 return p, meta
-        fn = body["choices"][0]["message"]["tool_calls"][0]["function"]
-        if fn["name"] != "food_request":
-            raise ValueError("Unexpected function")
-        hints = GroqPreferences.model_validate_json(fn["arguments"])
-        usage = body.get("usage", {})
-        meta = {**meta, "input_tokens": usage.get("prompt_tokens"),
-                "output_tokens": usage.get("completion_tokens")}
         if hints.is_food_request is False:
             return Preferences(), {**meta, "off_topic": True}
         p.exclude = sorted(set(p.exclude + (hints.exclude or [])))

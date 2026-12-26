@@ -108,7 +108,7 @@ def target(hosted):
 def inference_summary(rows):
     """Separate real inference from local success and estimate uncached list cost."""
     rates = {"openai/gpt-oss-20b": (0.17, 0.36), "openai/gpt-oss-120b": (0.33, 0.71)}
-    live = [r for r in rows if r["usage"].get("mode") in ("groq", "groq_agent", "openrouter")]
+    live = [r for r in rows if r["usage"].get("mode") in ("groq", "groq_agent", "gemini", "openrouter")]
     reasons = Counter(r["usage"].get("fallback_reason", "unknown")
                       for r in rows if r["usage"].get("mode") == "fallback")
     result = dict(live_cases=len(live),

@@ -27,6 +27,7 @@ def offline(monkeypatch):
     monkeypatch.setattr("backend.auth._hits", defaultdict(deque))
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     monkeypatch.delenv("TWIGGY_OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("TWIGGY_GEMINI_API_KEY", raising=False)
 
 
 def user(api, budget=4000):
@@ -256,6 +257,56 @@ def test_free_router_only_after_groq_exhaustion(api, monkeypatch, status):
     say(api, user(api), msg)
     assert len(calls) == (3 if status == 429 else 4)
     assert calls[-1] == "openrouter/free"
+
+
+@pytest.mark.parametrize("outcome", ["success", "limited", "unavailable", "malformed", "timeout", "private"])
+def test_direct_gemini_before_router(api, monkeypatch, outcome):
+    monkeypatch.setenv("GROQ_API_KEY", "groq-test")
+    monkeypatch.setenv("GROQ_AGENT_MODE", "extract")
+    monkeypatch.setenv("TWIGGY_GEMINI_API_KEY", "gemini-test")
+    monkeypatch.setenv("TWIGGY_OPENROUTER_API_KEY", "router-test")
+    monkeypatch.setattr(intent, "_retry_at", {})
+    original = httpx.AsyncClient.post
+    hosts = []
+
+    async def fake(self, url, **kw):
+        if not str(url).startswith("https://"):
+            return await original(self, url, **kw)
+        req = httpx.Request("POST", url)
+        hosts.append(req.url.host)
+        data = kw["json"]
+        assert [t["function"]["name"] for t in data["tools"]] == ["food_request"]
+        if req.url.host == "api.groq.com":
+            assert kw["headers"]["Authorization"] == "Bearer groq-test"
+            return httpx.Response(429, request=req)
+        if req.url.host == "generativelanguage.googleapis.com":
+            assert req.url.path == "/v1beta/openai/chat/completions"
+            assert kw["headers"]["Authorization"] == "Bearer gemini-test"
+            assert data["model"] == "gemini-3.1-flash-lite" and "provider" not in data
+            if outcome == "timeout":
+                raise httpx.ReadTimeout("simulation")
+            if outcome != "success":
+                code = {"malformed":200, "limited":429, "unavailable":503}[outcome]
+                return httpx.Response(code, request=req, json={})
+        else:
+            assert req.url.host == "openrouter.ai"
+            assert kw["headers"]["Authorization"] == "Bearer router-test"
+            assert data["model"] == "openrouter/free"
+        fn = {"name":"food_request", "arguments":json.dumps({"budget":9999})}
+        return httpx.Response(200, request=req, json={
+            "choices":[{"message":{"tool_calls":[{"function":fn}]}}]})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake)
+    message = "order masala dosa under 300"
+    if outcome == "private":
+        message += ", allergic to peanuts"
+    result = say(api, user(api), message)
+    assert result["kind"] == "preview" and result["cart"]["total"] < 300
+    assert result["usage"]["mode"] == ("gemini" if outcome == "success" else "openrouter")
+    direct = [] if outcome == "private" else ["generativelanguage.googleapis.com"]
+    assert hosts == ["api.groq.com"] * 2 + direct + (
+        [] if outcome == "success" else ["openrouter.ai"])
+    assert sum(t["name"] == "add_to_cart" for t in result["tools"]) == 1
 
 
 def test_groq_contract(api, monkeypatch):
