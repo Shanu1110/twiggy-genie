@@ -26,6 +26,7 @@ def offline(monkeypatch):
     from collections import defaultdict, deque
     monkeypatch.setattr("backend.auth._hits", defaultdict(deque))
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("TWIGGY_OPENROUTER_API_KEY", raising=False)
 
 
 def user(api, budget=4000):
@@ -209,6 +210,52 @@ def test_provider_429_cooldown_and_recovery(api, monkeypatch, backup):
         else:
             assert r["usage"]["retry_after_seconds"] == 160-now
     assert seen == [primary] + ([backup, backup] if backup else []) + [primary]
+
+
+@pytest.mark.parametrize("status", [200, 429, 503])
+def test_free_router_only_after_groq_exhaustion(api, monkeypatch, status):
+    monkeypatch.setenv("GROQ_API_KEY", "groq-test")
+    monkeypatch.setenv("TWIGGY_OPENROUTER_API_KEY", "router-test")
+    monkeypatch.setenv("GROQ_AGENT_MODE", "extract")
+    monkeypatch.setenv("GROQ_USER_DAILY_LIMIT", "1")
+    monkeypatch.setattr(intent, "_retry_at", {})
+    original = httpx.AsyncClient.post
+    calls = []
+
+    async def fake(self, url, **kw):
+        if not str(url).startswith("https://"):
+            return await original(self, url, **kw)
+        req = httpx.Request("POST", url)
+        data = kw["json"]
+        calls.append(data["model"])
+        if req.url.host == "api.groq.com":
+            assert kw["headers"]["Authorization"] == "Bearer groq-test"
+            return httpx.Response(429, request=req, headers={"retry-after":"3600"})
+        assert req.url.host == "openrouter.ai"
+        assert kw["headers"]["Authorization"] == "Bearer router-test"
+        assert data["model"] == "openrouter/free"
+        assert data["provider"]["data_collection"] == "deny"
+        assert [t["function"]["name"] for t in data["tools"]] == ["food_request"]
+        assert "groq-test" not in str(data) and "Bearer" not in str(data)
+        fn = {"name":"food_request", "arguments":json.dumps({"budget":9999,"exclude":[]})}
+        return httpx.Response(status, request=req, json={"model":"example/free:free",
+            "choices":[{"message":{"tool_calls":[{"function":fn}]}}]})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake)
+    h = user(api)
+    msg = "order masala dosa under 300"
+    r = say(api, h, msg)
+    assert r["kind"] == "preview" and r["cart"]["total"] < 300
+    assert r["usage"]["mode"] == ("openrouter" if status == 200 else "fallback")
+    assert "router-test" not in str(r)
+    assert len([t for t in r["tools"] if t["name"] == "add_to_cart"]) == 1
+    assert calls == ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "openrouter/free"]
+    say(api, h, "clear cart")
+    say(api, h, msg)
+    assert len(calls) == 3
+    say(api, user(api), msg)
+    assert len(calls) == (3 if status == 429 else 4)
+    assert calls[-1] == "openrouter/free"
 
 
 def test_groq_contract(api, monkeypatch):

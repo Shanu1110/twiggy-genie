@@ -17,6 +17,7 @@ function InferenceLabel({usage}:{usage:Reply["usage"]}) {
     return <small>{limited?"AI request limit reached":"AI unavailable"} · Using local rules</small>;
   }
   if (usage.mode==="rules") return <small>Local rules</small>;
+  if (usage.mode==="openrouter") return <small>OpenRouter · {usage.model} (free backup)</small>;
   if (usage.mode!=="groq" && usage.mode!=="groq_agent") return null;
   return <small>Groq · {usage.model?.split("/").pop()}{usage.backup?" (backup)":""}</small>;
 }

@@ -108,7 +108,7 @@ def target(hosted):
 def inference_summary(rows):
     """Separate real inference from local success and estimate uncached list cost."""
     rates = {"openai/gpt-oss-20b": (0.17, 0.36), "openai/gpt-oss-120b": (0.33, 0.71)}
-    live = [r for r in rows if r["usage"].get("mode") in ("groq", "groq_agent")]
+    live = [r for r in rows if r["usage"].get("mode") in ("groq", "groq_agent", "openrouter")]
     reasons = Counter(r["usage"].get("fallback_reason", "unknown")
                       for r in rows if r["usage"].get("mode") == "fallback")
     result = dict(live_cases=len(live),
@@ -119,7 +119,9 @@ def inference_summary(rows):
     costs = []
     for row in rows:
         u = row["usage"]
-        if u.get("model") in rates and all(isinstance(u.get(k), int)
+        if u.get("mode") == "openrouter":
+            costs.append(0.0)
+        elif u.get("model") in rates and all(isinstance(u.get(k), int)
                                            for k in ("input_tokens", "output_tokens")):
             price_in, price_out = rates[u["model"]]
             costs.append((price_in*u["input_tokens"] + price_out*u["output_tokens"])/1_000_000)

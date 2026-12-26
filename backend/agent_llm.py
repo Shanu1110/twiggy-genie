@@ -232,25 +232,26 @@ def _check_daily_bucket(bucket_key: str, limit: int) -> bool:
         return True
 
 
-def acquire_groq_quota(user_key: str | None, charge_user_turn: bool = True) -> str | None:
-    """Enforce per-user turn budgets and global Groq RPM so Genie stays available for all users.
-
-    Returns None if allowed, or a short reason string to trigger deterministic fallback.
-    Setting any limit to 0 disables that cap (useful on paid Groq tiers).
-    """
+def acquire_user_turn(user_key: str | None) -> str | None:
+    """Count one turn per user, including when Groq is cooling down."""
     uid = user_key or "anon"
     per_user_rpm = _env_int("GROQ_PER_USER_RPM", 6)
     per_user_daily = _env_int("GROQ_USER_DAILY_LIMIT", 40)
+    if per_user_rpm > 0:
+        try:
+            auth.check_key_rate_limit(("groq_user_min", uid), per_user_rpm, window=60)
+        except HTTPException:
+            return "UserGroqMinuteLimit"
+    if per_user_daily > 0 and not _check_daily_bucket(f"u:{uid}", per_user_daily):
+        return "UserGroqDailyLimit"
+    return None
+
+
+def acquire_groq_quota(user_key: str | None, charge_user_turn: bool = True) -> str | None:
+    if charge_user_turn and (reason := acquire_user_turn(user_key)):
+        return reason
     global_rpm = _env_int("GROQ_GLOBAL_RPM", 18)
     global_daily = _env_int("GROQ_GLOBAL_DAILY_LIMIT", 0)
-    if charge_user_turn:
-        if per_user_rpm > 0:
-            try:
-                auth.check_key_rate_limit(("groq_user_min", uid), per_user_rpm, window=60)
-            except HTTPException:
-                return "UserGroqMinuteLimit"
-        if per_user_daily > 0 and not _check_daily_bucket(f"u:{uid}", per_user_daily):
-            return "UserGroqDailyLimit"
     if global_rpm > 0:
         try:
             auth.check_key_rate_limit(("groq_global_min", "all"), global_rpm, window=60)

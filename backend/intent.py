@@ -147,36 +147,52 @@ def parse(text):
     return p
 
 
-_retry_at: dict[str, float] = {}
+_retry_at: dict[tuple[str, str], float] = {}
 
 
 async def _completion(client, key, payload, user_key):
     """Only preference extraction can be replayed. No commerce action happens here."""
-    from .agent_llm import acquire_groq_quota
+    from .agent_llm import acquire_groq_quota, acquire_user_turn
     primary = payload["model"]
     default_backup = "openai/gpt-oss-120b" if primary == "openai/gpt-oss-20b" else ""
     backup = os.getenv("GROQ_BACKUP_MODEL", default_backup).strip()
     models = [primary] + ([backup] if backup and backup != primary else [])
-    attempts = 0
-    for model in models:
-        if _retry_at.get(model, 0) > time.monotonic():
+    routes = [("groq", model, key) for model in models]
+    router_key = os.getenv("TWIGGY_OPENROUTER_API_KEY", "").strip()
+    if router_key:
+        routes.append(("openrouter", "openrouter/free", router_key))
+    charged = False
+    for provider, model, credential in routes:
+        route = (provider, model)
+        if _retry_at.get(route, 0) > time.monotonic():
             continue
-        reason = acquire_groq_quota(user_key, charge_user_turn=attempts == 0)
+        request = {**payload, "model": model}
+        if provider == "groq":
+            reason = acquire_groq_quota(user_key, charge_user_turn=not charged)
+            url = "https://api.groq.com/openai/v1/chat/completions"
+        else:
+            reason = None if charged else acquire_user_turn(user_key)
+            url = "https://openrouter.ai/api/v1/chat/completions"
+            request["max_tokens"] = request.pop("max_completion_tokens")
+            request["provider"] = {"data_collection": "deny", "require_parameters": True}
         if reason:
             return None, {"mode": "fallback", "fallback_reason": reason}
-        attempts += 1
-        response = await client.post("https://api.groq.com/openai/v1/chat/completions",
-            headers={"Authorization": "Bearer " + key}, json={**payload, "model": model})
+        charged = True
+        response = await client.post(url, headers={"Authorization": "Bearer " + credential}, json=request)
         if response.status_code == 429:
             try:
                 pause = max(1, math.ceil(float(response.headers.get("retry-after", "60"))))
             except (ValueError, OverflowError):
                 pause = 60
-            _retry_at[model] = time.monotonic() + pause
+            _retry_at[route] = time.monotonic() + pause
             continue
         response.raise_for_status()
-        return response.json(), {"mode": "groq", "model": model, "backup": model != primary}
-    remaining = min(_retry_at[m] for m in models) - time.monotonic()
+        body = response.json()
+        if not isinstance(body, dict):
+            raise ValueError("Invalid inference response")
+        return body, {"mode": provider, "model": body.get("model") or model,
+                      "backup": provider != "groq" or model != primary}
+    remaining = min(_retry_at[(p, m)] for p, m, _ in routes) - time.monotonic()
     return None, {"mode": "fallback", "fallback_reason": "HTTP 429",
                   "retry_after_seconds": max(1, math.ceil(remaining))}
 
