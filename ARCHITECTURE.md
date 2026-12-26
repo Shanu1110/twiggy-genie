@@ -198,3 +198,7 @@ flowchart TD
 - **In-memory rate limiting & weather cache:** Simple and dependency-free for a single Render instance; horizontal scaling across multiple containers would move these counters and cache to Redis.
 - **Pending token in `conversations.memory`:** Needed briefly (up to 5 minutes, cleared on expiry or next turn) so LangGraph can call stateless MCP `place_order(confirmation_id)` without a privileged internal backdoor.
 - **Five catalogue conflicts:** Eval cases 5, 15, 20, 29, and 34 have zero open local matches in the official v1 catalogue; the agent refuses to hallucinate unavailable dishes or exceed budget and offers explicit alternatives instead.
+
+### Extraction under provider limits
+
+The default planner can retry only the read-only preference extraction request on a second Groq model after a provider 429. It checks application quotas before each HTTP attempt and charges the user once per turn. A per-process monotonic clock tracks model cooldowns. The optional autonomous agent does not replay tool sequences on another model. Both paths preserve the explicit checkout gate. The UI and evaluator consume the same per-turn usage metadata.

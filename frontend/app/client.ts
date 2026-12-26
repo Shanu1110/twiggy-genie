@@ -10,7 +10,8 @@ export type Cart = {restaurant_id:string|null; total:number; eta_minutes:number;
   items:{dish_id:string; name:string; quantity:number; price:number; allergens:string[]}[]};
 export type Order = Cart & {order_id:string; status:string; placed_at?:number};
 export type Step = {name:string; ok?:boolean; ms?:number};
-export type Reply = {kind:string; reply:string; tools:Step[]; cart?:Cart; order?:Order};
+export type Reply = {kind:string; reply:string; tools:Step[]; cart?:Cart; order?:Order;
+  usage?:{mode:string; model?:string; backup?:boolean; fallback_reason?:string}};
 export const empty:Cart = {restaurant_id:null, items:[], total:0, eta_minutes:0};
 export const initialProfile = (city:string):Profile =>
   ({city, diet:"veg", allergens:[], budget:500, address:"City centre"});

@@ -105,6 +105,31 @@ def target(hosted):
                 os.environ["CHAT_RATE_LIMIT"] = old_chat_limit
 
 
+def inference_summary(rows):
+    """Separate real inference from local success and estimate uncached list cost."""
+    rates = {"openai/gpt-oss-20b": (0.17, 0.36), "openai/gpt-oss-120b": (0.33, 0.71)}
+    live = [r for r in rows if r["usage"].get("mode") in ("groq", "groq_agent")]
+    reasons = Counter(r["usage"].get("fallback_reason", "unknown")
+                      for r in rows if r["usage"].get("mode") == "fallback")
+    result = dict(live_cases=len(live),
+                  live_passed=sum(not (r["issues"] or r["violations"]) for r in live),
+                  models=dict(Counter(r["usage"].get("model", "unknown") for r in live)),
+                  backup_cases=sum(bool(r["usage"].get("backup")) for r in live),
+                  fallback_reasons=dict(reasons))
+    costs = []
+    for row in rows:
+        u = row["usage"]
+        if u.get("model") in rates and all(isinstance(u.get(k), int)
+                                           for k in ("input_tokens", "output_tokens")):
+            price_in, price_out = rates[u["model"]]
+            costs.append((price_in*u["input_tokens"] + price_out*u["output_tokens"])/1_000_000)
+    if costs:
+        result["llm_cost_known_usd"] = round(sum(costs), 6)
+        if not reasons and len(costs) == len(live):
+            result["llm_cost_usd"] = result["llm_cost_known_usd"]
+    return result
+
+
 def run(hosted=False, delay=0.0):
     logging.disable(logging.INFO)
     with zipfile.ZipFile(ARCHIVE) as z:
@@ -175,7 +200,8 @@ def run(hosted=False, delay=0.0):
                              usage=result.get("usage", {})))
             if hosted:
                 api.post("/api/auth/logout", headers=headers).raise_for_status()
-                print("Case", case["id"], result["kind"], result.get("usage", {}).get("mode"), flush=True)
+                print("Case", case["id"], result["kind"], result.get("usage", {}).get("mode"),
+                      result.get("usage", {}).get("fallback_reason", ""), flush=True)
     durations = sorted(r["ms"] for r in rows)
     stats = dict(cases=len(rows), passed=sum(not (r["issues"] or r["violations"]) for r in rows),
                  violations=sum(len(r["violations"]) for r in rows),
@@ -186,15 +212,7 @@ def run(hosted=False, delay=0.0):
                  **{f"p{q}_ms": durations[math.ceil(q*len(rows)/100)-1] for q in (50, 95, 99)},
                  modes=dict(Counter(r["usage"].get("mode", "no_extraction") for r in rows)),
                  llm_cost_usd=None if hosted or os.getenv("GROQ_API_KEY") else 0)
-    if (hosted or os.getenv("GROQ_API_KEY")) and any(r["usage"] for r in rows):
-        priced = [r["usage"] for r in rows if r["usage"].get("model") == "openai/gpt-oss-20b"
-                  and all(isinstance(r["usage"].get(k), int) for k in ("input_tokens", "output_tokens"))]
-        known = round(sum(0.17 * u["input_tokens"] + 0.36 * u["output_tokens"] for u in priced) / 1_000_000, 6)
-        stats["llm_cost_known_usd"] = known if priced else None
-        if all(r["usage"].get("model") == "openai/gpt-oss-20b" and
-               all(isinstance(r["usage"].get(k), int) for k in ("input_tokens", "output_tokens"))
-               for r in rows if r["usage"]):
-            stats["llm_cost_usd"] = known
+    stats.update(inference_summary(rows))
     extended = []
     if not hosted:
         with tempfile.TemporaryDirectory() as tmp:

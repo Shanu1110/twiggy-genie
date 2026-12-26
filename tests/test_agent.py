@@ -158,6 +158,59 @@ def test_stream_and_limits(api):
     assert say(api, h, "yes")["kind"] == "clarify"
 
 
+@pytest.mark.parametrize("message", ["something nice", "get me anything tasty", "I want something good"])
+def test_vague_order_asks_once_without_inference(api, monkeypatch, message):
+    monkeypatch.setenv("GROQ_API_KEY", "test-only")
+    monkeypatch.setenv("GROQ_AGENT_MODE", "extract")
+    monkeypatch.setattr(intent, "_completion", lambda *args: pytest.fail("unexpected Groq call"))
+    h = user(api)
+    result = say(api, h, message)
+    assert result["kind"] == "clarify" and result["reply"].count("?") == 1
+    assert not api.get("/api/cart", headers=h).json()["items"]
+
+
+@pytest.mark.parametrize("backup", ["openai/gpt-oss-120b", ""])
+def test_provider_429_cooldown_and_recovery(api, monkeypatch, backup):
+    from types import SimpleNamespace
+    primary = "openai/gpt-oss-20b"
+    monkeypatch.setenv("GROQ_API_KEY", "test-only")
+    monkeypatch.setenv("GROQ_MODEL", primary)
+    monkeypatch.setenv("GROQ_AGENT_MODE", "extract")
+    monkeypatch.setenv("GROQ_BACKUP_MODEL", backup)
+    clock = [100]
+    monkeypatch.setattr(intent, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(intent, "_retry_at", {})
+    original = httpx.AsyncClient.post
+    seen = []
+
+    async def fake(self, url, **kwargs):
+        if "api.groq.com" not in str(url):
+            return await original(self, url, **kwargs)
+        model = kwargs["json"]["model"]
+        seen.append(model)
+        req = httpx.Request("POST", url)
+        if model == primary and clock[0] < 160:
+            return httpx.Response(429, request=req, headers={"Retry-After": "60"})
+        fn = {"name":"food_request", "arguments":json.dumps({"budget":9999})}
+        return httpx.Response(200, request=req, json={
+            "choices":[{"message":{"tool_calls":[{"function":fn}]}}],
+            "usage":{"prompt_tokens":100,"completion_tokens":20}})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake)
+    for now in (100, 110, 161):
+        clock[0] = now
+        h = user(api)
+        r = say(api, h, "order masala dosa under 400")
+        assert r["kind"] == "preview" and r["cart"]["total"] < 400
+        assert len([t for t in r["tools"] if t["name"] == "add_to_cart"]) == 1
+        if backup or now >= 160:
+            assert r["usage"]["model"] == (primary if now >= 160 else backup)
+            assert r["usage"]["backup"] == (now < 160)
+        else:
+            assert r["usage"]["retry_after_seconds"] == 160-now
+    assert seen == [primary] + ([backup, backup] if backup else []) + [primary]
+
+
 def test_groq_contract(api, monkeypatch):
     h = user(api)
     monkeypatch.setenv("GROQ_API_KEY", "test-only")
@@ -213,7 +266,8 @@ def test_groq_null_arrays_accepted(api, monkeypatch):
     async def fake(self, url, **kwargs):
         if "api.groq.com" not in str(url):
             return await original(self, url, **kwargs)
-        fn = {"name": "food_request", "arguments": json.dumps({"terms": None, "exclude": None, "spicy": True})}
+        fn = {"name": "food_request", "arguments": json.dumps({
+            "terms": None, "exclude": None, "spicy": None, "mild": None})}
         return httpx.Response(200, request=httpx.Request("POST", url), json={
             "choices": [{"message": {"tool_calls": [{"function": fn}]}}],
             "usage": {"prompt_tokens": 180, "completion_tokens": 30}})

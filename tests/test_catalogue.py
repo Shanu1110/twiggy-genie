@@ -49,7 +49,11 @@ def test_unseeded_health(tmp_path):
         assert api.get("/health").status_code == 503
 
 
-def test_health(client):
+def test_health(client, monkeypatch):
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "a" * 40)
+    assert client.get("/health").headers["X-Twiggy-Revision"] == "a" * 40
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "bad revision")
+    assert "X-Twiggy-Revision" not in client.get("/health").headers
     assert client.get("/health").json() == {"status": "ok", "restaurants": 120, "dishes": 3000}
 
 

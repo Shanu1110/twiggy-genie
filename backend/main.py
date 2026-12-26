@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
+import os
+import re
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -40,7 +42,11 @@ def create_app(engine=None):
     app.include_router(bonus.router)
 
     @app.get("/health")
-    def health():
+    def health(response: Response):
+        revision = os.getenv("RENDER_GIT_COMMIT", "")
+        if re.fullmatch("[a-f0-9]{40}", revision):
+            response.headers["X-Twiggy-Revision"] = revision
+        response.headers["Cache-Control"] = "no-store"
         try:
             with db.connect() as conn:
                 result = counts(conn)

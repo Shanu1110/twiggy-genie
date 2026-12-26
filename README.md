@@ -92,22 +92,28 @@ After reseeding and starting the API, use a fresh bearer from /api/eval/token. P
 
 Without a key, Genie uses local rules. With a Groq key, `GROQ_AGENT_MODE=extract` is the default. The model supplies preferences and deterministic code selects MCP actions. Set `GROQ_AGENT_MODE=agent` to opt into model-directed tools for requests without active parsed limits. Constrained requests still use the validated planner. Only an explicit confirmation can authorize checkout. Existing deployments with an explicit mode keep their configured value until reconfigured.
 
-> **Important note on Groq quota & availability:** On Groq's free tier, `GROQ_API_KEY` is subject to upstream provider rate and daily token limits (`HTTP 429`). To reserve LLM capacity strictly for genuine Twiggy Genie ordering turns across users, the backend enforces `GROQ_PER_USER_RPM=6` (Genie turns/min/user), `GROQ_USER_DAILY_LIMIT=40` (turns/UTC day/user), `GROQ_GLOBAL_RPM=18` (HTTP calls/min app-wide), and optional `GROQ_GLOBAL_DAILY_LIMIT=0` (disabled by default; set `0` on any cap to disable on a paid Groq plan). **Users never see an error when Groq hits a rate or daily limit:** Genie falls back automatically to the deterministic rules engine (`usage.mode: "fallback"` with `fallback_reason`), and if a cart mutation already succeeded before a `429`, it previews the validated cart immediately instead of failing. Full server-side diet, allergen, budget, ETA, and confirmation-ID guardrails stay enforced in both modes.
+### Live inference and limits
 
-Responses report `groq_agent`, `groq`, `rules`, or `fallback` (with `fallback_reason`) in `usage`.
+To check the deployed commit, read the `X-Twiggy-Revision` response header on `GET /health` and compare it with GitHub. In Genie, try “Get me a light Jain lunch” and inspect the label below the answer. The MCP endpoint itself runs commerce operations without spending Twiggy's model quota. External assistants supply their own reasoning.
+
+- `groq` means Groq extracted preferences. `groq_agent` means Groq selected tools. The response includes the model ID. Deterministic steps such as checkout and vague-request clarification do not require inference.
+- In extraction mode, HTTP 429 on `openai/gpt-oss-20b` triggers one attempt on `openai/gpt-oss-120b`. The same Groq account is used. `usage.backup=true` identifies this path. Set `GROQ_BACKUP_MODEL` to an empty string to disable it. The backup has a higher list price.
+- Each rate-limited extraction model waits for its own Retry-After interval, or 60 seconds if absent. No cart edit or order is replayed. If neither model is available, the response reports `fallback` and a reason. The UI identifies local processing. An HTTP 429 alone does not identify which quota was reached.
+- Application limits default to 6 turns per minute and 40 per UTC day per user, plus 18 provider calls per minute and no daily cap per process. These counters and cooldowns are in memory. They do not reserve provider capacity. Changing them cannot restore upstream quota.
+- Check the [Groq organization's limits](https://console.groq.com/settings/limits) before judging. Avoid full live rehearsals just before a demo. Use key-free CI and a single live smoke test instead. Both models can become unavailable.
 
 ## Evaluation
 
-Run `python -m evals.run` after seeding. The runner creates isolated SQLite data, reads all 40 cases from the original ZIP, and writes data/evaluation.json. It uses the real LangGraph, ASGI MCP client and checkout services. It checks order history before consent, supplies separate confirmations, compares each stored order with its preview and checks that checkout cleared the cart. Use `python -m evals.run --groq` only when live inference is intended. The estimated Groq cost uses $0.17 per million input and $0.36 per million output tokens for the default model. Incomplete usage is reported as unknown.
+Run `python -m evals.run` after seeding. The runner creates isolated SQLite data, reads all 40 cases from the original ZIP, and writes data/evaluation.json. It uses the real LangGraph, ASGI MCP client and checkout services. It checks order history before consent, supplies separate confirmations, compares each stored order with its preview and checks that checkout cleared the cart. Use `python -m evals.run --groq` only when live inference is intended. Run `python -m evals.run --hosted --delay 7` for the public demo. Results separate real model use, backup calls and fallback reasons. The uncached estimates per million input/output tokens are $0.17/$0.36 for 20B and $0.33/$0.71 for 120B. Incomplete usage is reported as unknown.
 
 | Local key-free evaluation | Result |
 |---|---:|
 | Cases meeting local assertions | 35/40 (87.5%) |
 | Extended checks (multi-turn, double confirm, limits reset, named edit, Hinglish allergens, 8 injected stores) | 6/6 (100%) |
 | Detected diet, allergen, budget, location or premature-order violations | 0 |
-| Mean MCP calls per scenario | 3.42 |
-| Mean chat latency including any confirmation | 279.4 ms |
-| P95 | 437 ms |
+| Mean MCP calls per scenario | 3.40 |
+| Mean chat latency including any confirmation | 241.1 ms |
+| P95 | 367 ms |
 | Model spend | $0 |
 
 ### What the numbers cover
@@ -120,4 +126,4 @@ The earlier Groq extraction run scored 35/40. The initial autonomous tool-callin
 
 ## Verification
 
-CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions, plus spoof-resistant rate limiting and key eviction (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, `GROUP_RATE_LIMIT`, `MCP_RATE_LIMIT`), security headers (`nosniff`, `no-referrer`, `X-Frame-Options: DENY`, `CSP frame-ancestors 'none'`), pre-LLM and Groq off-topic filters, cleanup, versioned migrations, same-second order sequencing, MCP contract/injection/allergen/CORS/query tests, hybrid Groq ReAct agent tests (disallowed checkout-tool rejection, `confirmation_id` redaction, HTTP 429 fallback), and multi-item chat (**416 passed** locally). Agent assertions run separately from the API tests. See [GitHub Actions](https://github.com/Shanu1110/twiggy-genie/actions) for the latest green run covering Postgres, `pytest`, 40-case evals, Docker build, MCP Inspector discovery, restart persistence, and Playwright `1440px`/`390px` browser checks.
+CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions, plus spoof-resistant rate limiting and key eviction (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, `GROUP_RATE_LIMIT`, `MCP_RATE_LIMIT`), security headers (`nosniff`, `no-referrer`, `X-Frame-Options: DENY`, `CSP frame-ancestors 'none'`), pre-LLM and Groq off-topic filters, cleanup, versioned migrations, same-second order sequencing, MCP contract/injection/allergen/CORS/query tests, hybrid Groq ReAct agent tests (disallowed checkout-tool rejection, `confirmation_id` redaction, HTTP 429 fallback), and multi-item chat (**422 passed** locally). Agent assertions run separately from the API tests. See [GitHub Actions](https://github.com/Shanu1110/twiggy-genie/actions) for the latest green run covering Postgres, `pytest`, 40-case evals, Docker build, MCP Inspector discovery, restart persistence, and Playwright `1440px`/`390px` browser checks.

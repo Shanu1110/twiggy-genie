@@ -57,7 +57,7 @@ twiggy-genie/
 ├── evals/                    # Reproducible 40-case evaluator & committed results
 │   ├── run.py                # Key-free rules or --groq (--delay) runner
 │   └── results/              # rules.json & paced groq.json snapshots
-├── tests/                    # 416 unit, integration, guardrail, bonus & MCP SDK tests
+├── tests/                    # 422 unit, integration, guardrail, bonus & MCP SDK tests
 ├── deploy/start.sh           # Non-root container boot with env -i secret isolation
 ├── docs/MCP_SETUP.md         # MCP Inspector setup & all 13 tool contracts
 ├── .github/workflows/        # CI pipeline (PostgreSQL, pytest, evals, Docker, Chrome)
@@ -77,3 +77,9 @@ twiggy-genie/
 - **25 Dec 2026 — Weather fallback, UI overhaul & hardening:** Added MET Norway (`api.met.no`) and client-side Open-Meteo weather fallbacks, refreshed desktop/mobile UI (`header::before` frosted-glass fix freeing the fixed mobile nav bar, receipt preview cards, tool-trace chips, FSSAI diet marks, spice meters, budget meter, and 5-step order stepper), added pre-LLM Unicode sanitization + injection/story/off-topic quota filters (`backend/guardrails.py`, `CHAT_RATE_LIMIT=60`, Layer 2 `is_food_request`, deterministic cart-edit bypass for `"make it ten"`/`"10 kar do"`), fixed `X-Forwarded-For` spoofing and bounded rate-limiter memory, added `/mcp` rate limiting (`MCP_RATE_LIMIT=120`) and `X-Frame-Options`/`CSP` headers, consolidated `commerce.menu()`, updated `ARCHITECTURE.md`, and verified `288 passed` locally.
 
 - **26 Dec 2026** ChatGPT helped test and improve conversational constraints, add independent regression cases, verify the browser and public SDK paths, and record the local walkthrough. The default Groq mode now extracts preferences before deterministic planning.
+
+## 27 Dec 2026 quota and deployment checks
+
+ChatGPT assisted with SDK and browser verification, the Groq backup, response labels, deployment revision checks and evaluation metrics. Before the fix, the public run passed 34/40 with 5 Groq responses, 30 HTTP 429 fallbacks, 5 deterministic turns and zero measured violations. Vague requests now trigger clarification before inference.
+
+A [local integration run with real Groq](../evals/results/groq-backup.json) during development passed 35/40. Of 34 model-eligible cases, 32 received GPT-OSS 120B responses and two used rules after HTTP 400. Six turns needed no inference. The separate extended checks ran with local rules. The nullable spice schema was adjusted after this run. The file is a development snapshot, not a benchmark of a later Render deployment.

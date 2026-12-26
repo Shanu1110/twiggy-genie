@@ -8,7 +8,18 @@ import {Account,Mode} from "./profile";
 import {Basket,Explorer,Tracking} from "./panels";
 
 type Tab="Genie"|"Explore"|"Orders";
-type Message={user?:boolean;text:string;tools?:Step[];kind?:string;cart?:Cart};
+type Message={user?:boolean;text:string;tools?:Step[];kind?:string;cart?:Cart;usage?:Reply["usage"]};
+
+function InferenceLabel({usage}:{usage:Reply["usage"]}) {
+  if (!usage) return null;
+  if (usage.mode==="fallback") {
+    const limited = usage.fallback_reason==="HTTP 429" || usage.fallback_reason?.endsWith("Limit");
+    return <small>{limited?"AI request limit reached":"AI unavailable"} · Using local rules</small>;
+  }
+  if (usage.mode==="rules") return <small>Local rules</small>;
+  if (usage.mode!=="groq" && usage.mode!=="groq_agent") return null;
+  return <small>Groq · {usage.model?.split("/").pop()}{usage.backup?" (backup)":""}</small>;
+}
 const nav = {Genie:MessageCircle,Explore:Compass,Orders:History};
 const prompts = [
   ["Something spicy","Spicy vegetarian food under ₹300"],
@@ -204,7 +215,7 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
             setOrders(prev=>[order,...prev.filter(o=>o.order_id!==order.order_id)]);
             if(r.kind==="placed") setCart(empty);
           }
-          setMessages(prev=>[...prev,{text:r.reply,kind:r.kind,tools:r.tools,cart:r.cart}]);
+          setMessages(prev=>[...prev,{text:r.reply,kind:r.kind,tools:r.tools,cart:r.cart,usage:r.usage}]);
           setSteps([]);setPartial("");
         }
       });
@@ -307,6 +318,7 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
                     <button className="outline" disabled={busy} onClick={()=>send("no")}>No, keep cart</button>
                   </div>}
                 </div> : <div>{m.text}</div>}
+                <InferenceLabel usage={m.usage}/>
                 {(m.kind==="placed" || m.kind==="tracking") && latest && <button className="link inline-order" onClick={()=>openTab("Orders")}><Clock3 size={14}/>Track order · {latest.status.toLowerCase().replaceAll("_"," ")} <Chevron/></button>}
                 {!!m.tools?.length && <details><summary>{m.tools.length} tool {m.tools.length===1?"call":"calls"}</summary><div className="tool-trail">{m.tools.map((t,j)=><span key={j} className={"tool-chip"+(t.ok?"":" fail")}>{t.ok?"✓":"×"} {t.name} <em className="num">{t.ms}ms</em></span>)}</div></details>}
               </div>;

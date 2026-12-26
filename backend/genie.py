@@ -121,6 +121,10 @@ def build_graph(tool, list_tools=None, on_delta=None, user_key=None):
         threat_kind, threat_reply = classify_threat(state["text"])
         if threat_kind:
             return answer(threat_kind, threat_reply, memory)
+        # Vague food requests need clarification, even if a classifier sees no dish.
+        if re.fullmatch(r"(?:(?:get me|order|i want|suggest) )?(?:something|anything)"
+                        r"(?: (?:good|nice|tasty|yummy|delicious|to eat))?(?: please)?", text):
+            return answer("clarify", "What dish or cuisine are you in the mood for?", memory)
         # Handle greetings and help deterministically so they never consume Groq quota.
         if text in {"hi", "hello", "hey", "namaste", "help", "what can you do",
                     "who are you", "how does this work", "thanks", "thank you", "ok", "okay"}:

@@ -15,6 +15,8 @@ services:
         sync: false
       - key: GROQ_MODEL
         value: openai/gpt-oss-20b
+      - key: GROQ_BACKUP_MODEL
+        value: openai/gpt-oss-120b
       - key: GROQ_AGENT_MODE
         value: extract
       - key: GROQ_PER_USER_RPM
