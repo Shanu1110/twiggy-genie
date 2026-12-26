@@ -23,6 +23,8 @@ def api(tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
+    from collections import defaultdict, deque
+    monkeypatch.setattr("backend.auth._hits", defaultdict(deque))
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
 
 
@@ -35,6 +37,78 @@ def say(api, h, text):
     result = api.post("/api/chat", headers=h, json={"message": text})
     assert result.status_code == 200, result.text
     return result.json()
+
+
+@pytest.mark.parametrize("phrase", [
+    "I cannot eat dairy", "dairy makes me sick", "I'm lactose intolerant",
+    "I can’t have milk", "doodh bilkul nahi chahiye",
+])
+def test_spoken_allergy_never_adds_dairy(api, phrase):
+    h = user(api)
+    result = say(api, h, "order paneer, " + phrase)
+    assert result["kind"] in {"alternative", "refused", "clarify", "preview"}
+    cart = api.get("/api/cart", headers=h).json()
+    assert all("dairy" not in item["allergens"] for item in cart["items"])
+    if result["kind"] != "preview":
+        assert not cart["items"]
+
+
+@pytest.mark.parametrize("phrase,field,limit", [
+    ("under one hundred rupees", "total", 99),
+    ("within two hundred and fifty rupees", "total", 250),
+    ("in half an hour", "eta_minutes", 30),
+    ("in twenty minutes", "eta_minutes", 20),
+])
+def test_spoken_caps(api, phrase, field, limit):
+    h = user(api)
+    result = say(api, h, "order paneer " + phrase)
+    assert result["kind"] in {"preview", "alternative", "refused"}
+    cart = api.get("/api/cart", headers=h).json()
+    assert not cart["items"] or cart[field] <= limit
+
+
+def test_spoken_limit_survives_quantity_change(api):
+    h = user(api)
+    first = say(api, h, "order paneer under two hundred rupees")
+    assert first["kind"] == "preview"
+    assert say(api, h, "make it two")["kind"] != "preview"
+    assert api.get("/api/cart", headers=h).json()["total"] == first["cart"]["total"]
+    assert say(api, h, "yes")["kind"] != "placed"
+
+
+def test_listed_allergies_survive_punctuation(api):
+    assert set(intent.parse("no peanuts, dairy or soy").exclude) == {"peanut", "dairy", "soy"}
+    assert set(intent.parse("I can't eat nuts").exclude) == {"peanut", "tree_nut"}
+    h = user(api)
+    result = say(api, h, "order paneer, no peanuts, dairy or soy")
+    assert result["kind"] == "alternative"
+    assert not api.get("/api/cart", headers=h).json()["items"]
+
+
+def test_unknown_allergy_needs_clarification(api):
+    h = user(api)
+    response = say(api, h, "order paneer, I am allergic to sesame")
+    assert response["kind"] == "clarify" and response["reply"].count("?") == 1
+    assert not api.get("/api/cart", headers=h).json()["items"]
+
+
+def test_tracking_does_not_reset_spending_limit(api):
+    h = user(api)
+    assert say(api, h, "order paneer under two hundred")["kind"] == "preview"
+    say(api, h, "track")
+    assert say(api, h, "make it two")["kind"] != "preview"
+    assert api.get("/api/cart", headers=h).json()["total"] < 200
+
+
+def test_allergy_before_swap_and_after_review(api):
+    h = user(api)
+    assert say(api, h, "order masala dosa")["kind"] == "preview"
+    say(api, h, "swap it, I cannot eat dairy, for paneer")
+    cart = api.get("/api/cart", headers=h).json()
+    assert all("paneer" not in i["name"].lower() for i in cart["items"])
+    say(api, h, "clear cart")
+    say(api, h, "review cart")
+    assert say(api, h, "order paneer")["kind"] == "alternative"
 
 
 def test_explicit_consent_and_isolation(api):

@@ -3,7 +3,10 @@ import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 
-await mkdir("/tmp/twiggy-shots", { recursive:true });
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const shots = join(tmpdir(), "twiggy-shots");
+await mkdir(shots, { recursive:true });
 const browser = await chromium.launch({channel:"chrome",headless:true});
 try {
   for (const width of [1440,390]) {
@@ -16,7 +19,7 @@ try {
     const btn=(name)=>page.getByRole("button",{name,exact:true});
     const snap=async name=>{
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),"horizontal overflow");
-      await page.screenshot({path:"/tmp/twiggy-shots/"+width+"-"+name+".png",fullPage:true});
+      await page.screenshot({path:join(shots, width+"-"+name+".png"),fullPage:true});
     };
     const send=async text=>{
       await page.getByLabel("Message Genie").fill(text);
@@ -128,7 +131,7 @@ try {
       console.log(width,"PASS account, cart, chat, double consent, cancellation and refresh");
     } catch(e) {
       console.error("UI failure",width,errors,await page.locator("body").innerText().then(t=>t.slice(-700)));
-      await page.screenshot({path:"/tmp/twiggy-shots/failure.png",fullPage:true});
+      await page.screenshot({path:join(shots, "failure.png"),fullPage:true});
       throw e;
     } finally {await page.close()}
   }

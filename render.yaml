@@ -16,7 +16,7 @@ services:
       - key: GROQ_MODEL
         value: openai/gpt-oss-20b
       - key: GROQ_AGENT_MODE
-        value: agent
+        value: extract
       - key: GROQ_PER_USER_RPM
         value: "6"
       - key: GROQ_USER_DAILY_LIMIT

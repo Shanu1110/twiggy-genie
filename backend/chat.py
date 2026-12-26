@@ -101,7 +101,7 @@ async def respond(request, message, token, emit, stream_mode=False):
                 else:
                     normalized, hindi = hinglish.normalize(raw_text)
                     use_agent_stream = stream_mode and (not hindi) and bool(os.getenv("GROQ_API_KEY", "").strip()) \
-                        and os.getenv("GROQ_AGENT_MODE", "agent").strip().lower() == "agent"
+                        and os.getenv("GROQ_AGENT_MODE", "extract").strip().lower() == "agent"
                     turn = await build_graph(
                         tool,
                         list_tools=list_tools,

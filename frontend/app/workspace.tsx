@@ -291,7 +291,11 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
                   {m.kind==="confirm_again" && <p className="confirm-warn">Total exceeds ₹2,000 — please confirm again.</p>}
                   <div className="receipt-items">
                     {m.cart!.items.map(item=><div className="between" key={item.dish_id}>
-                      <span>{item.quantity} × {item.name}</span><b className="num">₹{item.price*item.quantity}</b>
+                      <span>{item.quantity} × {item.name}
+                        {item.allergens.length > 0 && <small style={{display:"block"}}>
+                          Contains {item.allergens.map(label=>label.replaceAll("_"," ")).join(", ")}
+                        </small>}
+                      </span><b className="num">₹{item.price*item.quantity}</b>
                     </div>)}
                   </div>
                   <div className="between receipt-total">
@@ -304,7 +308,7 @@ export default function Workspace({initial,city,restaurant}:{initial:Store[];cit
                   </div>}
                 </div> : <div>{m.text}</div>}
                 {(m.kind==="placed" || m.kind==="tracking") && latest && <button className="link inline-order" onClick={()=>openTab("Orders")}><Clock3 size={14}/>Track order · {latest.status.toLowerCase().replaceAll("_"," ")} <Chevron/></button>}
-                {!!m.tools?.length && <details><summary>{m.tools.length} tool calls</summary><div className="tool-trail">{m.tools.map((t,j)=><span key={j} className={"tool-chip"+(t.ok?"":" fail")}>{t.ok?"✓":"×"} {t.name} <em className="num">{t.ms}ms</em></span>)}</div></details>}
+                {!!m.tools?.length && <details><summary>{m.tools.length} tool {m.tools.length===1?"call":"calls"}</summary><div className="tool-trail">{m.tools.map((t,j)=><span key={j} className={"tool-chip"+(t.ok?"":" fail")}>{t.ok?"✓":"×"} {t.name} <em className="num">{t.ms}ms</em></span>)}</div></details>}
               </div>;
             })}
             {busy && <div className="thinking"><span className="dots" aria-hidden="true"><i/><i/><i/></span>{partial || steps.at(-1)?.name.replaceAll("_"," ") || "Thinking"}</div>}

@@ -276,7 +276,7 @@ async def run_agent(
     Returns (turn_dict, usage_meta). Returns (None, reason_meta) on unavailable/fallback.
     """
     key = os.getenv("GROQ_API_KEY", "").strip()
-    if not key or os.getenv("GROQ_AGENT_MODE", "agent").strip().lower() != "agent":
+    if not key or os.getenv("GROQ_AGENT_MODE", "extract").strip().lower() != "agent":
         return None, {}
     quota_reason = acquire_groq_quota(user_key)
     if quota_reason:

@@ -8,6 +8,7 @@ from langgraph.graph import END, START, StateGraph
 from . import agent_llm
 from .guardrails import classify_threat, sanitize
 from .intent import extract, parse
+from .constraints import merge_limits, eligible_ids
 
 
 class Turn(TypedDict, total=False):
@@ -72,11 +73,8 @@ def build_graph(tool, list_tools=None, on_delta=None, user_key=None):
                     or any(set(item["allergens"]).intersection(limits.get("exclude", []))
                            for item in data["items"]))
         if limits.get("diet"):
-            from .commerce import suitable
-            from types import SimpleNamespace
             menu = await tool("get_menu", restaurant_id=data["restaurant_id"])
-            allowed = {d["id"] for d in menu["items"]
-                       if suitable(SimpleNamespace(**d), limits["diet"], limits.get("exclude", []))}
+            allowed = eligible_ids(menu, limits)
             conflict |= any(item["dish_id"] not in allowed for item in data["items"])
         if conflict:
             return answer("refused", "This cart conflicts with your current restrictions. "
@@ -100,7 +98,7 @@ def build_graph(tool, list_tools=None, on_delta=None, user_key=None):
             return answer("cleared", "Cart cleared.", keep_limits(memory), cart=await tool("clear_cart"))
         if text == "cancel" and not memory.get("pending"):
             return answer("clarify", "No active preview. Say “cancel my order” to cancel your latest order, "
-                          "or “clear cart” to empty your cart.", keep_limits(memory))
+                          "or “clear cart” to empty your cart.", memory)
         return answer("declined", "No order placed. Your cart is unchanged. Say “review cart” to resume.",
                       {k: v for k, v in memory.items() if k not in ("pending", "pending_expires")})
 
@@ -108,11 +106,11 @@ def build_graph(tool, list_tools=None, on_delta=None, user_key=None):
         recent = (await tool("recent_order"))["order"]
         if not recent:
             return answer("clarify", "I found no active or past orders. What would you like to try?",
-                          keep_limits(state["memory"]))
+                          {"limits": state["memory"].get("limits", {})})
         action = "cancel_order" if state["text"].lower().startswith("cancel") else "track_order"
         result = await tool(action, order_id=recent["order_id"])
         return answer("tracking", "Order status: " + result["status"].replace("_", " ").lower(),
-                      keep_limits(state["memory"]), order=result)
+                      {"limits": state["memory"].get("limits", {})}, order=result)
 
     async def select(state):
         text = sanitize(state["text"]).lower().strip(" .!?")
@@ -134,7 +132,7 @@ def build_graph(tool, list_tools=None, on_delta=None, user_key=None):
         current = cart["items"]
         if text in {"review cart", "checkout", "preview", "show cart"}:
             if not current:
-                return answer("clarify", "Your cart is empty. What dish would you like?")
+                return answer("clarify", "Your cart is empty. What dish would you like?", memory)
             return await checked_preview(memory)
         if re.match(r"^remove\s+", text) and current:
             needle = re.sub(r"^remove\s+(?:the\s+)?", "", text).strip()
@@ -146,6 +144,14 @@ def build_graph(tool, list_tools=None, on_delta=None, user_key=None):
                 return answer("cleared", f"Removed {matches[0]['name']}. Your cart is now empty.",
                               keep_limits(memory), cart=updated)
             return await checked_preview(memory)
+        explicit = parse(text)
+        if not explicit.exclude and re.search(
+                r"\b(?:allergic to|allergy to|intolerant to|cannot eat|can['’]t eat|makes me sick)\b", text):
+            return answer("clarify", "I can check peanut, tree nut, dairy, egg, gluten, soy and shellfish "
+                          "labels only. Which of these should I exclude?", memory)
+        request_limits = merge_limits(memory, explicit)
+        memory = {**memory, "limits": request_limits}
+        constrained = request_limits != {"exclude": []}
         usual = bool(re.search(r"\busual\b", text)) or text in {"repeat my order", "reorder"}
         swap = bool(re.search(r"\bswap\b|\breplace\b|less spicy|instead", text))
         edit = bool(re.search(r"^make (?:it|that|the\b)|^change .*to|^double it", text))
@@ -181,6 +187,12 @@ def build_graph(tool, list_tools=None, on_delta=None, user_key=None):
             if len(last["items"]) > 1:
                 if current:
                     return answer("clarify", "Clear your cart first to repeat your last multi-item order.", memory, cart=cart)
+                if constrained:
+                    menu = await tool("get_menu", restaurant_id=last["restaurant_id"])
+                    allowed = eligible_ids(menu, request_limits)
+                    if (last["total"] > request_limits.get("budget", 100000)
+                            or any(i["dish_id"] not in allowed for i in last["items"])):
+                        return answer("refused", "Your previous order conflicts with your current limits.", memory)
                 for item in last["items"]:
                     await tool("add_to_cart", dish_id=item["dish_id"], quantity=item["quantity"])
                 return await checked_preview(memory)
@@ -188,22 +200,17 @@ def build_graph(tool, list_tools=None, on_delta=None, user_key=None):
         else:
             preferred = None
         part = re.split(r"\b(?:for|with)\b", text)[-1] if swap else text
-        local_p = parse(part)
-        # Merge explicit allergen exclusions from the user message in code so session safety
-        # never depends solely on the LLM remembering them.
-        if local_p.exclude:
-            merged = dict(memory.get("limits", {}))
-            merged["exclude"] = sorted(set(merged.get("exclude", []) + local_p.exclude))
-            memory = {**memory, "limits": merged}
+        local_p = explicit if part == text else parse(part)
         deterministic_shortcut = bool(
             text == "double it" or usual or trying
             or (edit and local_p.quantity is not None)
         )
         use_live_agent = (
             not deterministic_shortcut
+            and not constrained
             and list_tools is not None
             and bool(os.getenv("GROQ_API_KEY", "").strip())
-            and os.getenv("GROQ_AGENT_MODE", "agent").strip().lower() == "agent"
+            and os.getenv("GROQ_AGENT_MODE", "extract").strip().lower() == "agent"
         )
         if use_live_agent:
             mcp_tools = await list_tools()
@@ -240,12 +247,7 @@ def build_graph(tool, list_tools=None, on_delta=None, user_key=None):
             return answer("clarify", "How many portions should I set?", memory, usage=usage)
         if not (edit or swap or append or usual or trying or browse or p.terms or p.restaurant or p.spicy or p.mild or p.diet
                 or re.search(r"\b(breakfast|lunch|dinner|snack|meal)\b", text)):
-            limits = dict(memory.get("limits", {}))
-            limits["exclude"] = sorted(set(limits.get("exclude", []) + p.exclude))
-            for name in ("budget", "eta"):
-                value = getattr(p, name)
-                if value is not None:
-                    limits[name] = min(value, limits.get(name, value))
+            limits = merge_limits(memory, p)
             return answer("clarify", "What dish or cuisine would you like?",
                           {**memory, "limits": limits}, usage=usage)
         if current and trying and len(current) == 1:
@@ -255,16 +257,7 @@ def build_graph(tool, list_tools=None, on_delta=None, user_key=None):
             preferred["quantity"] if preferred else 1 if append else target_item["quantity"] if target_item else 1)
         if not 1 <= qty <= 99:
             return answer("clarify", "How many portions would you like, from 1 to 99?", memory)
-        limits = dict(memory.get("limits", {}))
-        for name in ("budget", "eta"):
-            value = getattr(p, name)
-            if value is not None:
-                limits[name] = min(value, limits.get(name, value))
-        limits["exclude"] = sorted(set(limits.get("exclude", []) + p.exclude))
-        if p.diet and (not limits.get("diet") or
-                       ["jain", "veg", "eggetarian", "nonveg"].index(p.diet) <
-                       ["jain", "veg", "eggetarian", "nonveg"].index(limits["diet"])):
-            limits["diet"] = p.diet
+        limits = merge_limits(memory, p)
         if limits.get("budget", 100000) < qty or limits.get("eta", 1) < 1:
             return answer("refused", "I can’t meet that budget or delivery time.", {**memory, "limits": limits})
         if current and not (edit or swap or append or browse):
@@ -282,6 +275,14 @@ def build_graph(tool, list_tools=None, on_delta=None, user_key=None):
             if remaining < qty:
                 return answer("refused", "Adding that exceeds your current budget.", {**memory, "limits": limits}, cart=cart)
             args["max_price"] = remaining // qty
+        # A new restriction must also hold for the lines remaining after an edit.
+        kept = [i for i in current if i != target_item]
+        if kept and not browse and (limits["exclude"] or "diet" in limits or "eta" in limits):
+            menu = await tool("get_menu", restaurant_id=cart["restaurant_id"])
+            allowed = eligible_ids(menu, limits)
+            if any(i["dish_id"] not in allowed for i in kept):
+                return answer("refused", "An existing item conflicts with your new restrictions. "
+                              "Remove it or clear the cart first.", {**memory, "limits": limits}, cart=cart)
         current_spice = memory.get("spice", 3)
         old_store_name = None
         if swap and target_item and cart.get("restaurant_id"):
@@ -327,6 +328,13 @@ def build_graph(tool, list_tools=None, on_delta=None, user_key=None):
                           {**memory, "limits": limits}, usage=usage)
         if not choices:
             reason = "No open restaurant matches that request within your location, diet and budget."
+            if "eta" in limits:
+                reason = f"No matching dish meets all your limits within {limits['eta']} minutes."
+            elif "budget" in limits:
+                reason = f"No matching dish meets all your limits for ₹{limits['budget']} or less."
+            elif limits["exclude"]:
+                reason = "No matching dish meets your restrictions after excluding " + ", ".join(
+                    label.replace("_", " ") for label in limits["exclude"]) + "."
             if p.restaurant:
                 reason = "I couldn’t find that restaurant with a matching menu in your city."
             if alternatives:
@@ -346,7 +354,7 @@ def build_graph(tool, list_tools=None, on_delta=None, user_key=None):
         dish, store = min(choices, key=lambda pair: (
             pair[1]["cuisine"] == "Desserts" and "dessert" not in p.terms,
             pair[0]["price"], -pair[0]["rating"],
-                                                     pair[0]["eta_minutes"], pair[0]["id"]))
+            pair[0]["eta_minutes"], pair[0]["id"]))
         switched = swap and cart.get("restaurant_id") and store["id"] != cart["restaurant_id"]
         if swap:
             await tool("replace_cart_item", old_dish_id=target_item["dish_id"],

@@ -1,4 +1,5 @@
 """Extract constraints. Model output can narrow a search, never authorize checkout."""
+from decimal import Decimal
 import os
 import re
 
@@ -44,8 +45,46 @@ PLURALS = (("biryanis", "biryani"), ("desserts", "dessert"), ("dosas", "dosa"),
            ("thalis", "thali"), ("chikkis", "chikki"), ("curries", "curry"))
 
 
+_NUMBERS = {**WORDS, **dict(zip(
+    "eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(),
+    range(11, 20))), **dict(zip("twenty thirty forty fifty sixty seventy eighty ninety".split(),
+                               range(20, 100, 10)))}
+_WORD = "|".join(w for w in _NUMBERS if w not in {"do", "ek"})
+_AMOUNT = re.compile(
+    rf"\b(?:{_WORD})(?:[ -]+(?:and[ -]+)?(?:{_WORD}|hundred|thousand))*\b")
+
+
+def normalize_limits(text):
+    """Convert spoken time and price spans before identifying portion counts."""
+    def number(match):
+        before, after = match.string[:match.start()], match.string[match.end():]
+        if not (re.match(r"\s*(?:rupees?|rs|inr|min(?:ute)?s?|hours?)\b", after)
+                or re.search(r"(?:under|below|within|budget(?: of)?|at most|up to|max(?:imum)?|"
+                             r"less than|not more than|₹|rs\.?|inr)\s*$", before)):
+            return match[0]
+        total = group = 0
+        for word in match[0].replace("-", " ").split():
+            if word == "thousand":
+                total += group * 1000
+                group = 0
+            elif word == "hundred":
+                group *= 100
+            else:
+                group += _NUMBERS.get(word, 0)
+        return str(total + group)
+
+    text = re.sub(r"(?<=\d),(?=\d)", "", text.lower()).replace("’", "'")
+    text = re.sub(r"\b(?:half[ -](?:an? )?hour|½ hour)\b", "30 minutes", text)
+    text = re.sub(r"\b(?:a )?quarter of an hour\b", "15 minutes", text)
+    text = re.sub(r"\b(?:an|one|1) hour and (?:a )?half\b", "90 minutes", text)
+    text = re.sub(r"\ban hour\b", "60 minutes", text)
+    text = _AMOUNT.sub(number, text)
+    return re.sub(r"\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?)\b",
+                  lambda m: f"{int(Decimal(m[1])*60)} minutes", text)
+
+
 def parse(text):
-    t = text.lower().replace(",", "")
+    t = normalize_limits(text)
     for plural, singular in PLURALS:
         t = re.sub(rf"\b{plural}\b", singular, t)
     p = Preferences()
@@ -55,13 +94,19 @@ def parse(text):
         p.diet = "eggetarian"
     elif re.search(r"\bveg(etarian)?\b", re.sub(r"non[- ]?veg(etarian)?", "", t)):
         p.diet = "veg"
+    # Match every allergen against the original list before removing food terms.
+    # Otherwise deleting "peanuts" leaves a leading comma in "no peanuts, dairy".
     for label, pattern in ALLERGIES.items():
-        neg = (rf"(?:no|avoid|without|except|minus|skip|hold(?: the)?|never eat|allerg\w*(?: to)?|"
-               rf"exclude|free of)\s+(?:\w+\s+){{0,3}}(?:{pattern})\b|\b(?:{pattern})[ -](?:free|allergy|nahi)")
+        neg = (rf"\b(?:no|avoid|without|except|minus|skip|hold(?: the)?|never eat|allerg\w*(?: to)?|"
+               rf"cannot|can['’]?t|can not|intolerant to|sensitive to|exclude|free of)"
+               rf"\s+(?:\w+[\s,]+){{0,4}}(?:{pattern})\b|\b(?:{pattern})[ -]"
+               rf"(?:free|allergy|intoleran(?:t|ce)|sensitivity|(?:bilkul )?nahi|"
+               rf"makes? me (?:sick|ill)|upsets? my stomach)\b")
         if re.search(neg, t):
             p.exclude.append(label)
-            t = re.sub(rf"\b(?:{pattern})\b", "", t)
-    if re.search(r"\b(?:no|without|avoid|except|minus|skip) nuts\b|nut[- ]free", t):
+    for label in p.exclude:
+        t = re.sub(rf"\b(?:{ALLERGIES[label]})\b", "", t)
+    if re.search(r"\b(?:no|without|avoid|except|minus|skip|allergic to|cannot eat|can't eat) nuts\b|nut[- ]free", t):
         p.exclude = list(set(p.exclude + ["peanut", "tree_nut"]))
     # Remove time and money spans before looking for a portion count.
     times = re.findall(r"\b(\d+)\s*min(?:ute)?s?\b", t)
