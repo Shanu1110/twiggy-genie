@@ -1,19 +1,19 @@
 # Twiggy Genie
 
-A conversational food ordering project for India AI Open. The Next.js app connects to FastAPI for signup, demo sessions, profile filtering, cart edits and tracking. LangGraph calls the same authenticated MCP tools available to external assistants.
+Twiggy Genie lets you order from 120 restaurants across six Indian cities through web chat or an MCP assistant. Both clients use the same 13 authenticated tools to search 3,000 dishes, edit a cart, confirm an order and track delivery. Orders are simulated.
 
 **Live demo:** https://twiggy-genie-shanu.onrender.com · **Health:** https://twiggy-genie-shanu.onrender.com/health · **MCP endpoint:** `https://twiggy-genie-shanu.onrender.com/mcp` (Streamable HTTP with `Authorization: Bearer <token>`)
 
 [Architecture](ARCHITECTURE.md) · [MCP client setup](docs/MCP_SETUP.md) · [Per-case results](evals/results/rules.json)
 
-On a cold start, allow time for the service to wake up. The health endpoint should return JSON with 120 restaurants and 3,000 dishes before a demo. All orders are simulated. Use fictional details.
+The free Render service may take about a minute to wake up. If you see a startup error, retry [the health check](https://twiggy-genie-shanu.onrender.com/health) and refresh the demo when it reports 120 restaurants and 3,000 dishes.
 
 ## Judge quick start
 
-[Local walkthrough](docs/genie-demo.mp4) · [MCP Inspector setup](docs/MCP_SETUP.md) · [Development log and historical runs](docs/VERIFICATION.md)
+[Watch the 33-second demo](docs/genie-demo.mp4) · [MCP Inspector setup](docs/MCP_SETUP.md) · [Development log and historical runs](docs/VERIFICATION.md)
 
-1. Open the demo and choose **Try a demo order**. Use fictional details.
-2. Try “Order paneer, I cannot eat dairy” and then “Spicy veg food under three hundred rupees in half an hour”. Inspect the tool calls, item labels, total and ETA.
+1. Open the demo and choose **Try a demo order**. Select Bengaluru, vegetarian, peanut exclusion and ₹500. Use fictional details.
+2. Ask “Spicy vegetarian food under ₹300 in 30 minutes, no peanuts”. Expand the tool trace and check the order preview. Try “make it two” to see how the budget limits cart edits. No order is placed until you confirm.
 3. For an external assistant, POST the [sample profile](#try-a-simulated-order) to `/api/eval/token` on the demo host. Connect to `/mcp` with the returned bearer. Each token creates a separate test user.
 4. Call `preview_order`, show the cart and obtain consent before `place_order`. Above ₹2,000, show the second preview and request consent again.
 
@@ -34,7 +34,7 @@ In a second terminal:
 
 ```sh
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -46,7 +46,7 @@ The importer checks the SHA-256 of the official archive. For offline use, put th
 
 For a test login choose **Try a demo order** and **Start demo**. For persistent history create a separate account with a unique email and password. No shared login is required.
 
-SQLite is the default for local development. Production runs on persistent **Neon PostgreSQL** (`round-grass-08979022`): set pooled `DATABASE_URL` for FastAPI (`pool_size=5`, `max_overflow=5`, `pool_recycle=300`) and optional direct `DATABASE_URL_UNPOOLED` for seeding and versioned `schema_migrations` (`v1 initial_schema`, `v2 orders_placed_seq`). The app reads process variables directly. Tests use a temporary SQLite database unless `TEST_DATABASE_URL` points to a dedicated disposable PostgreSQL database. Never use production credentials for tests. Run `python -m backend.cleanup` to purge expired sessions, previews, invitations, and unused anonymous accounts on demand (it also runs opportunistically in the background every 15 minutes). Auth, eval, chat, group-menu, and MCP endpoints enforce sliding-window rate limits with bounded key eviction (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, `GROUP_RATE_LIMIT`, `MCP_RATE_LIMIT`); `CF-Connecting-IP` is trusted only when `TRUST_CF_HEADER=1` is set.
+SQLite is the default for local development. Production runs on persistent **Neon PostgreSQL**. Set pooled `DATABASE_URL` for FastAPI (`pool_size=5`, `max_overflow=5`, `pool_recycle=300`) and optional direct `DATABASE_URL_UNPOOLED` for seeding and versioned `schema_migrations` (`v1 initial_schema`, `v2 orders_placed_seq`). The app reads process variables directly. Tests use a temporary SQLite database unless `TEST_DATABASE_URL` points to a dedicated disposable PostgreSQL database. Never use production credentials for tests. Run `python -m backend.cleanup` to purge expired sessions, previews, invitations, and unused anonymous accounts on demand (it also runs opportunistically in the background every 15 minutes). Auth, eval, chat, group-menu, and MCP endpoints enforce sliding-window rate limits with bounded key eviction (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, `GROUP_RATE_LIMIT`, `MCP_RATE_LIMIT`); `CF-Connecting-IP` is trusted only when `TRUST_CF_HEADER=1` is set.
 
 ## Try a simulated order
 
@@ -142,4 +142,6 @@ The earlier Groq extraction run scored 35/40. The initial autonomous tool-callin
 
 ## Verification
 
-CI checks the dataset against PostgreSQL, including all 120 restaurants and 3,000 dishes, repeated seeding, availability, unknown menus and exclusion of descriptions, plus spoof-resistant rate limiting and key eviction (`AUTH_RATE_LIMIT`, `EVAL_RATE_LIMIT`, `CHAT_RATE_LIMIT`, `GROUP_RATE_LIMIT`, `MCP_RATE_LIMIT`), security headers (`nosniff`, `no-referrer`, `X-Frame-Options: DENY`, `CSP frame-ancestors 'none'`), pre-LLM and Groq off-topic filters, cleanup, versioned migrations, same-second order sequencing, MCP contract/injection/allergen/CORS/query tests, hybrid Groq ReAct agent tests (disallowed checkout-tool rejection, `confirmation_id` redaction, HTTP 429 fallback), and multi-item chat (**426 passed** locally). Agent assertions run separately from the API tests. See [GitHub Actions](https://github.com/Shanu1110/twiggy-genie/actions) for the latest green run covering Postgres, `pytest`, 40-case evals, Docker build, MCP Inspector discovery, restart persistence, and Playwright `1440px`/`390px` browser checks.
+[GitHub Actions](https://github.com/Shanu1110/twiggy-genie/actions/workflows/ci.yml) runs the Python suite against PostgreSQL and the supplied benchmark against isolated SQLite data. It builds the Docker image and checks the public HTTP interface, MCP Inspector discovery, desktop and mobile browser flows, and cart persistence after restart.
+
+The local suite passed 432 tests. Reproduce it with `python -m pytest -q`. Run [the Inspector example](docs/MCP_SETUP.md) to list the tools on a live server. The [development log](docs/VERIFICATION.md) records AI assistance and earlier evaluation results.

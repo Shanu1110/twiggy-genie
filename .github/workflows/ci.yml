@@ -39,6 +39,9 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund
         working-directory: frontend
+      - name: Install the locked MCP Inspector CLI
+        run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: .github/inspector
       - name: Build and exercise the deployment image
         run: |
           docker build -t twiggy:ci .
@@ -53,7 +56,7 @@ jobs:
           curl -fsS http://127.0.0.1:3000/api/chat/stream -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"message":"spicy vegetarian food under 300"}' > /tmp/chat.events
           grep -Fq 'event: tool_start' /tmp/chat.events
           grep -Fq '"kind": "preview"' /tmp/chat.events
-          npx --yes @modelcontextprotocol/inspector --cli http://127.0.0.1:3000/mcp --transport http --method tools/list --header "Authorization: Bearer $token" > /tmp/tools.json
+          .github/inspector/node_modules/.bin/inspector --cli http://127.0.0.1:3000/mcp --transport http --method tools/list --header "Authorization: Bearer $token" > /tmp/tools.json
           for tool in search_restaurants get_menu add_to_cart view_cart preview_order place_order track_order cancel_order; do
             grep -qw "$tool" /tmp/tools.json
           done

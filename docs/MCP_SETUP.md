@@ -1,14 +1,16 @@
 # Twiggy MCP
 
-Start the API using the root README. In MCP Inspector choose Streamable HTTP and enter http://127.0.0.1:8231/mcp. Add an Authorization header with Bearer followed by the returned token. The Python client test is also an executable example.
+Choose Streamable HTTP in MCP Inspector. Use `https://twiggy-genie-shanu.onrender.com/mcp` for the hosted demo or `http://127.0.0.1:8231/mcp` after starting FastAPI locally. Request a token from the same host and add the header `Authorization: Bearer <token>`. The Python client test is also an executable example.
 
-For example, in a local Bash terminal with jq and Node installed:
+For example, from the repository root in Bash with jq and Node 22.19+ installed:
 
 ```bash
-base=http://127.0.0.1:8231
+set -e
+base=https://twiggy-genie-shanu.onrender.com
+npm ci --prefix .github/inspector --ignore-scripts --no-audit --no-fund
 token=$(curl -fsS "$base/api/eval/token" -H 'Content-Type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' | jq -er .token)
-npx --yes @modelcontextprotocol/inspector --cli "$base/mcp" --transport http \
+.github/inspector/node_modules/.bin/inspector --cli "$base/mcp" --transport http \
   --method tools/list --header "Authorization: Bearer $token"
 unset token
 ```

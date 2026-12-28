@@ -1,0 +1,10 @@
+{
+  "name": "twiggy-inspector-check",
+  "private": true,
+  "dependencies": {
+    "@modelcontextprotocol/inspector": "2.13.0"
+  },
+  "overrides": {
+    "eventsource-parser": "3.1.1"
+  }
+}

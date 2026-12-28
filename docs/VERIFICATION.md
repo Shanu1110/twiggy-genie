@@ -57,7 +57,7 @@ twiggy-genie/
 ├── evals/                    # Reproducible 40-case evaluator & committed results
 │   ├── run.py                # Key-free rules or --groq (--delay) runner
 │   └── results/              # rules.json & paced groq.json snapshots
-├── tests/                    # 422 unit, integration, guardrail, bonus & MCP SDK tests
+├── tests/                    # Unit, integration, guardrail, bonus & MCP SDK tests
 ├── deploy/start.sh           # Non-root container boot with env -i secret isolation
 ├── docs/MCP_SETUP.md         # MCP Inspector setup & all 13 tool contracts
 ├── .github/workflows/        # CI pipeline (PostgreSQL, pytest, evals, Docker, Chrome)

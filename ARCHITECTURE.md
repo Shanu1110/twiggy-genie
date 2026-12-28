@@ -2,7 +2,7 @@
 
 ## System & deployment
 
-Render runs a single non-root container (`deploy/start.sh`). FastAPI binds internally on `127.0.0.1:8231` and Next.js 16 standalone listens on the public port using `env -i` so database and Groq credentials never enter the Node.js process. Next.js sets `compress: false` so small SSE frames flush immediately, and proxies `/api/*`, `/mcp`, and `/health` to FastAPI.
+Render runs a single non-root container (`deploy/start.sh`). FastAPI binds internally on `127.0.0.1:8231` and Next.js 16 standalone listens on the public port using `env -i` so database and inference credentials never enter the Node.js process. Next.js sets `compress: false` so small SSE frames flush immediately, and proxies `/api/*`, `/mcp`, and `/health` to FastAPI.
 
 ```mermaid
 flowchart TD
@@ -11,17 +11,19 @@ flowchart TD
     MCPClient["External MCP Client (SDK / Inspector)"] --> Web
 
     subgraph Render["Render Container (env -i secret isolation)"]
-        Web --> API["FastAPI 1.0.0 (127.0.0.1:8231, Security Headers, Rate Limits)"]
+        Web --> API["FastAPI (127.0.0.1:8231, Security Headers, Rate Limits)"]
         API --> MCP["Streamable HTTP MCP (/mcp, 13 Typed Tools)"]
         API --> Graph["LangGraph Agent (/api/chat, /api/chat/stream)"]
         Graph -->|"httpx ASGITransport + Bearer"| MCP
     end
 
-    API -->|"DATABASE_URL (Pooled, pool_recycle=300)"| Neon[("Neon PostgreSQL (round-grass-08979022) / Local SQLite")]
+    API -->|"DATABASE_URL (Pooled, pool_recycle=300)"| Neon[("Neon PostgreSQL / Local SQLite")]
     Seed["Batched Importer (backend.seed, 500-row upserts)"] -->|"DATABASE_URL_UNPOOLED (Direct, schema_migrations)"| Neon
     ZIP["Verified Official ZIP (SHA-256)"] --> Seed
 
-    Graph -->|"Preference hints only (GroqPreferences)"| Groq["Groq API (openai/gpt-oss-20b)"]
+    Graph -->|"Optional preference extraction"| Models["Groq 20B or 120B"]
+    Models -.->|"Quota reached"| Backup["Optional Gemini, then OpenRouter"]
+    Graph -->|"No key or provider unavailable"| Local["Local preference parser"]
     API -->|"Fixed city centroid (15-min cache)"| Weather["Open-Meteo / MET Norway Weather API (Optional)"]
 ```
 
